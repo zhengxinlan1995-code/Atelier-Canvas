@@ -1356,6 +1356,7 @@ export function isComflyNanoBananaProImageBuildModel(
     const id = String(configId || '').trim();
     const name = String(modelName ?? '').trim();
     if (isBasicNanoBananaComflyModel(id)) return false;
+    if (isGoogleOfficialModel(id) || isGeminiImageOfficialModel(id)) return false;
     if (isNanoBanana2FalModel(id)) return false;
     if (isGeminiNanoBanana21FalModel(id)) return false;
     if (isNanoBanana3FalModel(id)) return false;

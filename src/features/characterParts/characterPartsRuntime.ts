@@ -4,8 +4,10 @@ import type { EditImageRunner } from '../../app/generation/editImage/editImageEx
 import { encodeLayeredPsd } from '../../app/studioShell/toolboxPsd';
 import { getResolutionsForModel } from '../../config/api.constants';
 import { resolveModelTemplateId } from '../../config/customModelTemplates';
+import { isNanoBanana3OfficialModel } from '../../config/googleOfficialModels';
 import { getOpenAiOfficialEfforts } from '../../config/openAiOfficialModels';
 import { isGptImage2ApiModel } from '../../utils/gptImage2OfficialSize';
+import { isNanoBanana3FalModel } from '../../utils/nanoBanana3Fal';
 import { DEFAULT_CHAT_MAX_TOKENS } from '../../utils/reasoningEffort';
 import { blobToDataURL } from '../../services/imageGeneration';
 import { requestCommerceVision, VisionOutputLimitError } from '../commerce/commerceAnalysis';
@@ -518,7 +520,15 @@ export async function extractPartWithModel(
     const localRef = localCanvas.canvas.toDataURL('image/png');
     const guideRef = guideCanvas.canvas.toDataURL('image/png');
     const template = resolveModelTemplateId(config, config.id);
-    const nativeTransparent = !config.customProtocol && (template.replace(/-official$/, '') === 'gpt-image-1.5' || isGptImage2ApiModel(template));
+    const nativeTransparentSettings: Record<string, unknown> | null =
+        isNanoBanana3FalModel(config.id) ||
+        isNanoBanana3FalModel(template) ||
+        isNanoBanana3OfficialModel(config.id) ||
+        isNanoBanana3OfficialModel(template)
+            ? { nb3Background: 'transparent', gptImageOutputFormat: 'png', nb3ThinkingLevel: 'medium' }
+            : !config.customProtocol && (template.replace(/-official$/, '') === 'gpt-image-1.5' || isGptImage2ApiModel(template))
+              ? { gptImageBackground: 'transparent', gptImageOutputFormat: 'png' }
+              : null;
     const resolutions = getResolutionsForModel(config.id);
     const resolution = resolutions.find(r => r.toUpperCase() === '1K') || resolutions[0] || '1K';
 
@@ -543,7 +553,7 @@ export async function extractPartWithModel(
         rawPrompt: true,
         preserveImageDimensions: true,
         refImages: [guideRef, fullRef],
-        ...(nativeTransparent ? { sourceSettings: { gptImageBackground: 'transparent', gptImageOutputFormat: 'png' } } : {}),
+        ...(nativeTransparentSettings ? { sourceSettings: nativeTransparentSettings } : {}),
     });
     signal.throwIfAborted();
     if (!urls?.[0]) throw new Error('精拆模型没有返回图片。');

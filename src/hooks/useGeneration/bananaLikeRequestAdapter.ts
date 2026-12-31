@@ -5,6 +5,8 @@ import {
     isGeminiNanoBanana3Model,
     isNanoBanana3FalModel,
     isGemini31FlashLiteImageModel,
+    isGeminiImageOfficialModel,
+    isGoogleOfficialModel,
     isGrsaiModel,
     isMuseImageFalModel,
     isMaiImage25ProFalModel,
@@ -43,6 +45,8 @@ export function isBananaLikeComflyModel(modelId: string | undefined): boolean {
     const id = String(modelId || '');
     if (!id) return false;
     if (
+        isGoogleOfficialModel(id) ||
+        isGeminiImageOfficialModel(id) ||
         isNanoBananaFalModel(id) ||
         isNanoBanana2FalModel(id) ||
         isGemini31FlashImageFalModel(id) ||

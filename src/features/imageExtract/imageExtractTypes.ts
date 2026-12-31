@@ -108,6 +108,12 @@ export const EXTRACT_SPLIT_CHANNELS: Array<{
         hint: '与 Google Flow 原版同源，自动补全背景并拆分 3–6 层透明前景',
     },
     {
+        id: 'nb3-google',
+        label: 'Nano Banana 3 · Google',
+        badge: 'Google',
+        hint: '直连 Google 官方 gemini-nano-banana-3，自动补全背景并拆分原生透明 PNG 图层',
+    },
+    {
         id: 'flow',
         label: 'Nano Banana 3 · Flow',
         badge: 'Flow',

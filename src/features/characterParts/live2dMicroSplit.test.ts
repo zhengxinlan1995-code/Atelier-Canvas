@@ -171,7 +171,7 @@ describe('live2dMicroSplit 通用像素微拆与配准引擎', () => {
         expect(crop.y + crop.height).toBeGreaterThanOrEqual(170);
     });
 
-    it('resolveNativeTransparentSettings 自动识别 Nano Banana 3 Fal 原生透明通道参数', () => {
+    it('resolveNativeTransparentSettings 自动识别 Nano Banana 3 Fal 与 Google 官方原生透明通道参数', () => {
         const nb3Settings = resolveNativeTransparentSettings({
             id: 'nano-banana-3-fal',
             provider: 'Fal',
@@ -181,6 +181,16 @@ describe('live2dMicroSplit 通用像素微拆与配准引擎', () => {
             url: '',
         });
         expect(nb3Settings).toMatchObject({ nb3Background: 'transparent', gptImageOutputFormat: 'png' });
+
+        const nb3GoogleSettings = resolveNativeTransparentSettings({
+            id: 'gemini-nano-banana-3-official',
+            provider: 'Nano Banana 3 · Google',
+            modelName: 'gemini-nano-banana-3',
+            type: 'Image',
+            key: 'AIzaTest',
+            url: 'https://generativelanguage.googleapis.com',
+        });
+        expect(nb3GoogleSettings).toMatchObject({ nb3Background: 'transparent', gptImageOutputFormat: 'png' });
     });
 
     it('parseLive2dBlueprint 默认启用游戏级四肢 8 节左右独立补齐且禁止荧光绿幕', () => {

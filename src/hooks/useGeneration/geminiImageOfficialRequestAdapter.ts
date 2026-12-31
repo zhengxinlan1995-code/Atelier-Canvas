@@ -156,9 +156,15 @@ export function planGeminiImageOfficialRequest(params: {
               ? resolveGeminiImageOfficialUpscaleSize(validResolution)
               : resolveGeminiImageOfficialImageSize(validResolution);
 
+    const rawBackground =
+        settings?.nb3Background !== undefined
+            ? settings.nb3Background
+            : settings?.gptImageBackground === 'transparent'
+              ? 'transparent'
+              : undefined;
     const background =
-        isNb3 && !task && settings?.nb3Background !== undefined
-            ? resolveGeminiImageOfficialBackground(settings.nb3Background)
+        isNb3 && !task && rawBackground !== undefined
+            ? resolveGeminiImageOfficialBackground(rawBackground)
             : undefined;
 
     const rawThinking = settings?.nb3ThinkingLevel ?? settings?.reasoningEffort;

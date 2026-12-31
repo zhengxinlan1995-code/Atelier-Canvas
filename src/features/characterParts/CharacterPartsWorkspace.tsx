@@ -31,6 +31,9 @@ import { storeMatteMedia } from '../imageMatte/imageMatteRuntime';
 import { MAX_PART_PIXELS, PART_PRESETS, REMAINDER, hasPartArea, mergePartGroups, partGroups, type Bounds, type CharacterPart, type PartGroup, type PartPreset } from './characterParts';
 import { analyzeParts, cutPartImages, exportParts, extractPartWithModel, fillPart, fitPartImages, partFillBlob, partImage, partReference, planStyleAndPartPrompts, refinePartWithVision, runWithConcurrency, type PartImage, type StyleDirectorPlan } from './characterPartsRuntime';
 import { findOccludingPartNames } from './spinePartRules';
+import { isNanoBanana3OfficialModel } from '../../config/googleOfficialModels';
+import { isNanoBanana3FalModel } from '../../utils/nanoBanana3Fal';
+import type { IterativeSplitChannel } from '../../services/iterativeLayerSplit';
 import { completeLayerGap, editSingleCharacterLayer, splitCharacterOnce } from './characterNb3Split';
 import {
     DEFAULT_LIVE2D_OPTIONS,
@@ -53,9 +56,10 @@ import '../eightDirections/eightDirections.css';
 import '../../app/studioShell/studioMotionControl.css';
 import './characterParts.css';
 
-type SplitMode = 'live2d' | 'nb3' | 'flow' | 'analyze';
+type SplitMode = 'live2d' | 'nb3' | 'nb3-google' | 'flow' | 'analyze';
 const SPLIT_MODES: readonly { id: SplitMode; label: string; hint: string }[] = [
     { id: 'live2d', label: 'Live2D 精细拆件（角色全套分层）', hint: '支持任意单张角色图直接拆：像素锁定提取并补全遮挡，自动微拆 7 层果冻眼、AIUEO 口腔与左右件，Live2D 与游戏均可用' },
+    { id: 'nb3-google', label: 'Nano Banana 3 按原图拆 · Google', hint: '直连 Google 官方 gemini-nano-banana-3 按原图整图拆一次（原生透明 PNG），拆完选中图层用对话继续拆' },
     { id: 'nb3', label: 'Nano Banana 3 按原图拆 · Fal', hint: '首次按原图整图拆一次，不加约束；拆完在 3D 分层视角里选中图层，用对话描述怎么继续拆' },
     { id: 'flow', label: 'Nano Banana 3 按原图拆 · Flow', hint: '同上，使用内置浏览器已登录的 Flow 项目拆层，无需 API Key' },
     { id: 'analyze', label: '先识别部件再拆（Spine 轮廓）', hint: '看图模型先画部件轮廓，再本地裁切或逐件精拆' },
@@ -558,7 +562,9 @@ export default function CharacterPartsWorkspace({ host, apiConfigs, runEditImage
     const splitDirect = () => void action('Nano Banana 3 正在按原图拆层…', async signal => {
         if (!artwork) throw new Error('请先导入角色立绘。');
         const d = current.current;
-        const res = await splitCharacterOnce({ source: artwork.canvas, blob: artwork.blob, channel: d.splitMode === 'flow' ? 'flow' : 'nb3', signal, onStatus: setBusy });
+        const channel: IterativeSplitChannel =
+            d.splitMode === 'flow' ? 'flow' : d.splitMode === 'nb3-google' ? 'nb3-google' : 'nb3';
+        const res = await splitCharacterOnce({ source: artwork.canvas, blob: artwork.blob, channel, signal, onStatus: setBusy });
         signal.throwIfAborted();
         const fills: Draft['fills'] = {};
         for (const layer of res.layers) {
@@ -674,7 +680,18 @@ export default function CharacterPartsWorkspace({ host, apiConfigs, runEditImage
         const raw = chatInput.trim(), g = group, im = entry;
         if ((!raw && !allowEmpty) || !g || !im || !artwork || job.current || g.members.length !== 1) return;
         const text = raw || `将「${g.name}」自动拆分为独立子部件`;
-        const channel = current.current.splitMode === 'nb3' ? 'nb3' : 'flow';
+        const channel: IterativeSplitChannel =
+            current.current.splitMode === 'nb3-google'
+                ? 'nb3-google'
+                : current.current.splitMode === 'nb3'
+                  ? 'nb3'
+                  : current.current.splitMode === 'flow'
+                    ? 'flow'
+                    : isNanoBanana3OfficialModel(model?.id)
+                      ? 'nb3-google'
+                      : isNanoBanana3FalModel(model?.id)
+                        ? 'nb3'
+                        : 'flow';
         const userTurn: LayerChatTurn = { id: crypto.randomUUID(), role: 'user', text, at: Date.now() };
         const before = [...(current.current.chats?.[g.id] || []), userTurn];
         update({ chats: { ...current.current.chats, [g.id]: before } });
@@ -1198,7 +1215,7 @@ export default function CharacterPartsWorkspace({ host, apiConfigs, runEditImage
                             onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); editSelectedLayer(); } }} />
                         <button type="button" className="ed-primary" disabled={!layerEditInput.trim() || !model || !!busy} onClick={editSelectedLayer} aria-label={tUi('单独编辑当前层')} title={tUi('仅编辑当前选中的这一层，支持 Flow 渠道与全部生图模型')}><Sparkles size={14} /></button>
                     </div>
-                    <div className="cp-section-title"><h2>{tUi('发送当前层二次拆图')}</h2><small>{draft.splitMode === 'nb3' ? 'NB3 · Fal' : 'NB3 · Flow'}</small></div>
+                    <div className="cp-section-title"><h2>{tUi('发送当前层二次拆图')}</h2><small>{draft.splitMode === 'nb3-google' || (draft.splitMode !== 'nb3' && draft.splitMode !== 'flow' && isNanoBanana3OfficialModel(model?.id)) ? 'NB3 · Google' : draft.splitMode === 'nb3' || (draft.splitMode !== 'flow' && isNanoBanana3FalModel(model?.id)) ? 'NB3 · Fal' : 'NB3 · Flow'}</small></div>
                     <div className="cp-chat-log" role="log" aria-live="polite">{(draft.chats?.[selected] ?? []).length
                         ? (draft.chats?.[selected] ?? []).map(t => <p key={t.id} className={`cp-chat-turn is-${t.role}${t.failed ? ' is-failed' : ''}`}>{t.text}</p>)
                         : <p className="cp-chat-empty">{tUi('可直接点「一键二次拆图」，或输入指令（如：拆成头发、脸部和五官）后发送。')}</p>}</div>

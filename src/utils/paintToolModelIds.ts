@@ -7,6 +7,10 @@ import {
     GEMINI_31_FLASH_LITE_IMAGE_MODEL_ID,
     isSeedreamModel,
 } from '../config/api.constants';
+import {
+    GOOGLE_OFFICIAL_IMAGE_CONFIGS,
+    isGoogleImageOfficialModel,
+} from '../config/googleOfficialModels';
 import { isJimengCliImageModel, JIMENG_CLI_IMAGE_MODEL_IDS } from './jimengCliUrl';
 import { getJimengCanvasModel } from './jimengCanvasModels';
 
@@ -27,6 +31,9 @@ export const PAINT_TOOL_BASE_MODEL_IDS = [
     'gpt-image-2.6-flare',
     'gpt-image-2-all',
 ] as const;
+
+/** 智能扩图 / 橡皮工具：Google 官方图像模型 */
+export const PAINT_TOOL_GOOGLE_OFFICIAL_MODEL_IDS = GOOGLE_OFFICIAL_IMAGE_CONFIGS.map((c) => c.id);
 
 /** 智能扩图 / 橡皮工具：Fal 渠道（默认显示） */
 export const PAINT_TOOL_FAL_MODEL_IDS = [
@@ -99,6 +106,7 @@ export function isEditImageFamilyModelId(id: string | undefined | null): boolean
     const s = String(id || '').trim().toLowerCase();
     if (!s) return false;
     if (s.includes('nano-banana')) return true;
+    if (isGoogleImageOfficialModel(s)) return true;
     if (s.includes('gpt-image')) return true;
     if (s.includes('muse-image')) return true;
     if (s.includes('mai-image')) return true;
@@ -142,6 +150,7 @@ export function buildExpandToolImageConfigList(
     const idGroups: readonly string[] = [
         ...allImage.filter((c) => c.localComfy && c.localComfy.model !== 'h3' && c.localComfy.model !== 'moss-image' && c.enabled !== false).map((c) => c.id),
         ...PAINT_TOOL_BASE_MODEL_IDS,
+        ...PAINT_TOOL_GOOGLE_OFFICIAL_MODEL_IDS,
         ...PAINT_TOOL_FAL_MODEL_IDS,
         ...(includeJimeng ? PAINT_TOOL_JIMENG_API_MODEL_IDS : []),
         ...(includeJimeng ? PAINT_TOOL_JIMENG_CLI_MODEL_IDS : []),

@@ -52,9 +52,11 @@ describe('spriteHop core logic', () => {
         expect(classifyActionMotion('挥手打招呼')).toBe('emote');
     });
 
-    it('detects Nano Banana 3 Fal native transparency and passes exact adapter settings', () => {
+    it('detects Nano Banana 3 Fal & Google Official native transparency and passes exact adapter settings', () => {
         const nb3Fal = { id: 'nano-banana-3-fal', modelName: 'nano-banana-3-fal' };
+        const nb3Google = { id: 'gemini-nano-banana-3-official', modelName: 'gemini-nano-banana-3' };
         expect(supportsNativeTransparentModel(nb3Fal)).toBe(true);
+        expect(supportsNativeTransparentModel(nb3Google)).toBe(true);
         expect(supportsNativeTransparentModel({ id: 'gpt-image-2-official', modelName: 'gpt-image-2' })).toBe(true);
         expect(supportsNativeTransparentModel({ id: 'nano-banana-2-fal', modelName: 'nano-banana-2-fal' })).toBe(false);
 

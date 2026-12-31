@@ -6,15 +6,18 @@ import {
     GEMINI_31_FLASH_LITE_IMAGE_MODEL_ID,
     GEMINI_NANO_BANANA_21_MODEL_ID,
     GEMINI_NANO_BANANA_3_MODEL_ID,
+    isComflyNanoBananaProImageBuildModel,
 } from '../../config/api.constants';
 import {
     buildNanoBanana2ComflyFormFields,
     buildNanoBanana2ComflyJsonPayload,
+    isNanoBanana2ComflyModel,
     nanoBanana3ImageBaseUrl,
     pickNanoBanana2ComflySourceImages,
     planNanoBanana2ComflyRequest,
     resolveNanoBanana2ComflyImageSize,
 } from './nanoBanana2ComflyRequestAdapter';
+import { isBananaLikeComflyModel } from './bananaLikeRequestAdapter';
 
 const planBase = {
     baseUrl: 'https://ai.comfly.invalid',
@@ -244,4 +247,13 @@ it('useGeneration wires Comfly Nano Banana 2 protocol helpers', () => {
     expect(source).toContain('buildNanoBanana2ComflyJsonPayload');
     expect(source).toContain('buildNanoBanana2ComflyFormFields');
     expect(source).toContain('nanoBanana2ComflyPayload');
+});
+
+it('never claims Google official image models in Comfly Nano Banana 2 adapter', () => {
+    expect(isNanoBanana2ComflyModel('gemini-nano-banana-3-official')).toBe(false);
+    expect(isNanoBanana2ComflyModel('gemini-nano-banana-2.1-official')).toBe(false);
+    expect(isNanoBanana2ComflyModel('gemini-3.1-flash-image-official')).toBe(false);
+    expect(isNanoBanana2ComflyModel('gemini-3.1-flash-lite-image-official')).toBe(false);
+    expect(isComflyNanoBananaProImageBuildModel('gemini-nano-banana-3-official', 'gemini-nano-banana-3')).toBe(false);
+    expect(isBananaLikeComflyModel('gemini-nano-banana-3-official')).toBe(false);
 });

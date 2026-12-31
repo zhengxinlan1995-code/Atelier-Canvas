@@ -11,6 +11,8 @@ import { PLATFORM_GROUP_AUTO } from './platformGroupTokens';
 import { getCustomModelConfig } from '../config/customModelTemplates';
 import { GPT_IMAGE_26_SOON_MODEL_ID, GPT_IMAGE_26_1K_SOON_MODEL_ID, GPT_IMAGE_25_1K_SOON_MODEL_ID } from './gptImage26SoonIds';
 import { resolveGenQualityControls } from '../components/nodes/genImageVideo/resolveGenQualityControls';
+import { isNanoBanana3OfficialModel } from '../config/googleOfficialModels';
+import { isNanoBanana3FalModel, resolveNanoBanana3FalBackground } from './nanoBanana3Fal';
 import { isAnyGptImageFalModel, normalizeAnyGptImageFalNodeSettings } from './gptImage2Fal';
 import {
     isGptImage2OfficialSizeUiModel,
@@ -190,7 +192,7 @@ function gptImageProtocolAllowsBackground(modelId: string): boolean {
 }
 
 export type ChatAgentImagePolicyControl = {
-    field: 'gptImageBackground' | 'gptImageModeration';
+    field: 'gptImageBackground' | 'nb3Background' | 'seedreamBackground' | 'gptImageModeration';
     options: Array<{ value: string; label: string }>;
     selected: string;
 };
@@ -200,13 +202,23 @@ export type ChatAgentImagePolicyControls = {
     moderation?: ChatAgentImagePolicyControl;
 };
 
-/** 画布已有透明底的 GPT 模型，聊天偏好和生图工具共用同一组选项。 */
+/** 画布已有透明底的 GPT / Nano Banana 3 模型，聊天偏好和生图工具共用同一组选项。 */
 export function resolveChatAgentImagePolicyControls(
     modelId: string | undefined,
     settings: Record<string, unknown> = {},
 ): ChatAgentImagePolicyControls {
     const id = String(modelId || '').trim();
     if (!id || !gptImageProtocolAllowsBackground(id)) return {};
+    if (isNanoBanana3OfficialModel(id) || isNanoBanana3FalModel(id)) {
+        const selected = resolveNanoBanana3FalBackground(settings.nb3Background);
+        return {
+            background: {
+                field: 'nb3Background' as const,
+                options: SOON_GPT_IMAGE_BACKGROUND_OPTIONS.map(option => ({ ...option })),
+                selected,
+            },
+        };
+    }
     if (id === GPT_IMAGE_26_SOON_MODEL_ID || id === GPT_IMAGE_26_1K_SOON_MODEL_ID || id === GPT_IMAGE_25_1K_SOON_MODEL_ID) {
         const selected = resolveGptImage2Background(settings.gptImageBackground as string | undefined);
         return {
@@ -243,7 +255,7 @@ export function getChatAgentImagePolicySettings(prefs: ChatAgentGenPrefs, modelI
         const control = controls[key], value = prefs[key];
         if (value && value !== '智能' && control?.options.some(option => option.value === value)) settings[control.field] = value;
     }
-    if (settings.gptImageBackground === 'transparent') settings.gptImageOutputFormat = 'png';
+    if (settings.gptImageBackground === 'transparent' || settings.nb3Background === 'transparent') settings.gptImageOutputFormat = 'png';
     return settings;
 }
 

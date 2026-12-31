@@ -18,6 +18,7 @@ export function readCanvasAgentBackgroundRequest(
         payload.background,
         payload.gptImageBackground,
         payload.transparent === true ? 'transparent' : undefined,
+        settings.nb3Background,
         settings.gptImageBackground,
         settings.background,
         settings.seedreamBackground,
@@ -33,6 +34,7 @@ function applyCanvasAgentBackgroundSetting(payload: CanvasAgentPayload, base: Re
     const background = readCanvasAgentBackgroundRequest(payload, base);
     if (!background) return;
     base.gptImageBackground = resolveGptImage2Background(background);
+    base.nb3Background = background;
     base.seedreamBackground = background;
     if (background === 'transparent') base.gptImageOutputFormat = 'png';
 }

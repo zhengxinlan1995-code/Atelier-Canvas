@@ -12,6 +12,8 @@ import {
     isNanoBanana3FalModel,
     isGemini31FlashImagePreviewComflyModel,
     isGemini31FlashLiteImageModel,
+    isGeminiImageOfficialModel,
+    isGoogleOfficialModel,
     isNanoBanana2FalModel,
     resolveNanoBananaProComflyApiModelName,
 } from '../../config/api.constants';
@@ -43,6 +45,7 @@ export type NanoBanana2ComflyRequestPlan = {
 export function isNanoBanana2ComflyModel(modelId: string | undefined): boolean {
     const id = String(modelId || '');
     if (!id) return false;
+    if (isGoogleOfficialModel(id) || isGeminiImageOfficialModel(id)) return false;
     if (isNanoBanana2FalModel(id) || isGeminiNanoBanana21FalModel(id) || isNanoBanana3FalModel(id) || isGemini31FlashImageFalModel(id) || isGemini31FlashLiteImageFalModel(id)) return false;
     return (
         id.includes('nano-banana-2') ||

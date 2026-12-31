@@ -40,6 +40,7 @@ import { loadRepairImage, repairBlob, repairCanvas } from '../cutoutRepair/repai
 import { alphaBounds, type Bounds, type CharacterPart, type Point } from './characterParts';
 import { computeLocalExtractionCrop } from './spinePartRules';
 import { breakParentCycles, buildLayerAnalysisPrompt, LAYER_ANALYSIS_BATCH, parseLayerAnalysis, type LayerAnalysis } from './characterSplitAnalysis';
+import { resolveNativeTransparentSettings } from './characterLive2dSplit';
 
 export type SplitLayer = { id: string; name: string; canvas: HTMLCanvasElement; bounds: Bounds; png: Blob };
 
@@ -127,7 +128,13 @@ export async function splitCharacterOnce(input: {
 }): Promise<{ parts: CharacterPart[]; layers: SplitLayer[] }> {
     const { source, signal } = input;
     const image = input.blob?.type === 'image/png' ? input.blob : await repairBlob(source);
-    input.onStatus(input.channel === 'flow' ? 'Flow 正在按原图拆层（约 40 秒）…' : 'Nano Banana 3 正在按原图拆层…');
+    input.onStatus(
+        input.channel === 'flow'
+            ? 'Flow 正在按原图拆层（约 40 秒）…'
+            : input.channel === 'nb3-google'
+              ? 'Nano Banana 3 · Google 正在按原图拆层…'
+              : 'Nano Banana 3 正在按原图拆层…',
+    );
     const blobs = await createNb3Splitter(input.channel)(image, '', 6, signal);
     signal.throwIfAborted();
     input.onStatus('正在整理拆出的图层…');
@@ -251,11 +258,13 @@ export async function editSingleCharacterLayer(input: {
         });
     } else {
         input.onStatus?.(`正在编辑图层「${input.name}」…`);
+        const transparentSettings = resolveNativeTransparentSettings(input.config);
         const resolutions = getResolutionsForModel(input.config.id);
         const resolution = resolutions.find(r => r.toUpperCase() === '1K') || resolutions[0] || '1K';
         const urls = await input.run(local.canvas.toDataURL('image/png'), prompt, input.config, '1:1', resolution, {
             platformGroup: input.group,
             rawPrompt: true,
+            ...(transparentSettings ? { sourceSettings: transparentSettings } : {}),
         });
         resultUrl = urls?.find(Boolean) || '';
     }

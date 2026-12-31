@@ -1,6 +1,11 @@
 import type { CanvasNode } from '../../types';
 import type { ApiConfig } from '../../config/api.types';
-import { isAnyFalImageModel, isSeedreamModel } from '../../config/api.constants';
+import { isAnyFalImageModel, isGeminiImageOfficialModel, isSeedreamModel } from '../../config/api.constants';
+import {
+    isAliyunImageOfficialModel,
+    isGoogleImageOfficialModel,
+    isOpenAiImageOfficialModel,
+} from '../../config/officialImageModels';
 import { resolveModelTemplateId } from '../../config/customModelTemplates';
 import { isSeedreamSoonModel } from '../../utils/seedreamSoonIds';
 import { resolveSeedreamGatewayModel } from '../../utils/seedreamSoon';
@@ -20,6 +25,14 @@ export type ConnectedInputItemForGen = {
 
 export function resolveEditImageRequestModel(config: ApiConfig, baseUrl: string): string {
     const id = config.id;
+    if (
+        isGoogleImageOfficialModel(id) ||
+        isGeminiImageOfficialModel(id) ||
+        isOpenAiImageOfficialModel(id) ||
+        isAliyunImageOfficialModel(id)
+    ) {
+        return resolveModelTemplateId(config, id);
+    }
     const useCatalogId = isSeedreamModel(id) || isSeedreamSoonModel(id) || isSoonGptImageModel(id)
         || isGeminiNanoBanana3SoonModel(id)
         || isAnyFalImageModel(id);

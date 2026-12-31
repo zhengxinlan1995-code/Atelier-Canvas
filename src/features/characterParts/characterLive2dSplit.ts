@@ -20,6 +20,7 @@ import { getOpenAiOfficialEfforts } from '../../config/openAiOfficialModels';
 import type { EditImageRunner } from '../../app/generation/editImage/editImageExecution';
 import { generateInFlow } from '../../app/workspaceBrowser/flowWebGeneration';
 import { getBlobFromUrl } from '../../hooks/useGeneration/helpers';
+import { isNanoBanana3OfficialModel } from '../../config/googleOfficialModels';
 import { isGptImage2ApiModel } from '../../utils/gptImage2OfficialSize';
 import { isNanoBanana3FalModel } from '../../utils/nanoBanana3Fal';
 import { transparentizeLayer } from '../../services/oneClickLayerSplitRuntime';
@@ -220,12 +221,17 @@ export function nearestStandardRatio(width: number, height: number): string {
 
 /**
  * 检测当前补图模型是否支持 API 级原生透明通道，并返回对应的 sourceSettings。
- * 支持：Nano Banana 3 Fal (`background: 'transparent'`, `output_format: 'png'`)、GPT-Image-1.5 / GPT-Image-2。
+ * 支持：Nano Banana 3 Fal / Google 官方 (`background: 'transparent'`, `output_format: 'png'`)、GPT-Image-1.5 / GPT-Image-2。
  */
 export function resolveNativeTransparentSettings(config: ApiConfig): Record<string, unknown> | null {
     if (isFlowWebModel(config.id)) return null;
     const template = resolveModelTemplateId(config, config.id);
-    if (isNanoBanana3FalModel(config.id) || isNanoBanana3FalModel(template)) {
+    if (
+        isNanoBanana3FalModel(config.id) ||
+        isNanoBanana3FalModel(template) ||
+        isNanoBanana3OfficialModel(config.id) ||
+        isNanoBanana3OfficialModel(template)
+    ) {
         return {
             nb3Background: 'transparent',
             gptImageOutputFormat: 'png',

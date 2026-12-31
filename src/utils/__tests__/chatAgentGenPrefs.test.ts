@@ -158,4 +158,17 @@ describe('applyChatAgentGenPrefsToPayload', () => {
         expect(settings.gptImage2AspectRatio).toBe('3:4');
         expect(settings.gptImage2Resolution).toBe('2k');
     });
+
+    it('exposes nb3Background transparent control for Nano Banana 3 Google Official and Fal', () => {
+        const googleControls = resolveChatAgentImagePolicyControls('gemini-nano-banana-3-official', {
+            nb3Background: 'transparent',
+        });
+        expect(googleControls.background?.field).toBe('nb3Background');
+        expect(googleControls.background?.selected).toBe('transparent');
+        expect(googleControls.background?.options.some((o) => o.value === 'transparent')).toBe(true);
+
+        const falControls = resolveChatAgentImagePolicyControls('nano-banana-3-fal', {});
+        expect(falControls.background?.field).toBe('nb3Background');
+        expect(falControls.background?.selected).toBe('auto');
+    });
 });

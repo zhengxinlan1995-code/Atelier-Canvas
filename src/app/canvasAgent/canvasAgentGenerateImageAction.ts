@@ -75,6 +75,7 @@ export async function executeCanvasAgentGenerateImage(
         settingsFromPayload = {
             ...settingsFromPayload,
             gptImageBackground: requestedBackground,
+            nb3Background: requestedBackground,
             seedreamBackground: requestedBackground,
             ...(requestedBackground === 'transparent' ? { gptImageOutputFormat: 'png' } : {}),
         };

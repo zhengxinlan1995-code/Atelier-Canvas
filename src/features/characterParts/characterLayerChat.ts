@@ -42,7 +42,9 @@ export async function resplitLayer(input: {
     const request = buildSubSplitRequest(layer.name, plan.names, effectiveInstruction);
     const sub = subSplitInput({ canvas: layer.canvas, x: layer.bounds.x, y: layer.bounds.y, name: layer.name, done: false });
     const splitOnce = createNb3Splitter(input.channel, { keyChoice: input.keyChoice, browserScope: input.browserScope });
-    input.onStatus?.(`正在把「${layer.name}」送入 ${input.channel === 'flow' ? 'Flow' : 'Fal'} 二次拆分为 ${plan.count} 块…`);
+    input.onStatus?.(
+        `正在把「${layer.name}」送入 ${input.channel === 'flow' ? 'Flow' : input.channel === 'nb3-google' ? 'Google' : 'Fal'} 二次拆分为 ${plan.count} 块…`,
+    );
     const blobs = await splitOnce(await canvasPng(sub.canvas), request.prompt, request.numLayers, signal);
     signal.throwIfAborted();
     input.onStatus?.('正在把子图层对回原位…');

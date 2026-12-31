@@ -38,6 +38,30 @@ it('routes five-view Seedream edits by catalog ID and submits the configured wir
     expect(resolveEditImageRequestModel({ ...config, id: 'seedream-5.5-api' }, 'https://api.soonstudio.ai')).toBe('seedream-5.5-soon');
 });
 
+it('preserves Google, OpenAI, and Aliyun official catalog IDs in resolveEditImageRequestModel', () => {
+    const nb3Google: ApiConfig = {
+        id: 'gemini-nano-banana-3-official',
+        modelName: 'gemini-nano-banana-3',
+        provider: 'Nano Banana 3 · Google',
+        type: 'Image',
+        key: 'AIzaTest',
+        url: 'https://generativelanguage.googleapis.com',
+    };
+    expect(resolveEditImageRequestModel(nb3Google, nb3Google.url)).toBe('gemini-nano-banana-3-official');
+    expect(
+        resolveEditImageRequestModel(
+            { ...nb3Google, id: 'gemini-3.1-flash-image-official', modelName: 'gemini-3.1-flash-image' },
+            nb3Google.url,
+        ),
+    ).toBe('gemini-3.1-flash-image-official');
+    expect(
+        resolveEditImageRequestModel(
+            { ...nb3Google, id: 'gpt-image-2-official', modelName: 'gpt-image-2', url: 'https://api.openai.com' },
+            'https://api.openai.com',
+        ),
+    ).toBe('gpt-image-2-official');
+});
+
 it('merges connection and settings refs and honors inputImageOrder, including stale slots', () => {
     const ordered = mergeReferenceImageUrlsForGeneration(
         node('n1', {

@@ -250,4 +250,21 @@ it('supports Nano Banana 3 official 8K, transparent background, thinking, upscal
         svgDataUrl: 'data:image/svg+xml;base64,c3Zn',
         primaryIndex: 0,
     });
+
+    const fallbackTransparent = planGeminiImageOfficialRequest({
+        currentModel: 'gemini-nano-banana-3-official',
+        baseUrl: 'https://generativelanguage.googleapis.com',
+        ratio: '2:3',
+        resolution: '1K',
+        settings: { gptImageBackground: 'transparent' },
+    })!;
+    expect(fallbackTransparent.background).toBe('TRANSPARENT');
+    const fallbackOpaqueIgnored = planGeminiImageOfficialRequest({
+        currentModel: 'gemini-nano-banana-3-official',
+        baseUrl: 'https://generativelanguage.googleapis.com',
+        ratio: '2:3',
+        resolution: '1K',
+        settings: { gptImageBackground: 'opaque' },
+    })!;
+    expect(fallbackOpaqueIgnored.background).toBeUndefined();
 });

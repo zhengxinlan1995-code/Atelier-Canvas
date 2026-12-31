@@ -1,7 +1,7 @@
 import { mergeConnectedReferenceUrls } from '../../utils/connectedReferenceStripUtils';
 import { isKlingOfficialModel, resolveKlingOfficialMode } from '../../config/klingOfficial';
 import { buildKlingOfficialRequest } from './klingOfficialRequestAdapter';
-import { isAliyunUnifiedImageModel, isOpenAiImageOfficialModel } from '../../config/officialImageModels';
+import { isAliyunImageOfficialModel, isAliyunUnifiedImageModel, isOpenAiImageOfficialModel } from '../../config/officialImageModels';
 import { buildAliyunImageOfficialRequest, extractAliyunImageUrls } from './aliyunImageOfficialRequestAdapter';
 import { isSeedance25ArkOfficialModel, isSeedance25ApiWorkflowModel } from '../../config/api.constants';
 import { isAliyunVideoOfficialModel, isWan30OfficialModel, isHappyHorseOfficialModel, aliyunVideoSubmitUrl, aliyunVideoPollUrl, assertWan30OfficialReferenceCounts } from '../../utils/aliyunVideoOfficial';
@@ -719,7 +719,9 @@ import {
 import {
     googleImageOfficialSupportsVideoInput,
     isGoogleOfficialModel,
+    isGoogleOfficialUrl,
     isGoogleOmniOfficialModel,
+    isNanoBanana3OfficialModel,
     normalizeGoogleOfficialBaseUrl,
 } from '../../config/googleOfficialModels';
 import {
@@ -7318,6 +7320,13 @@ export const useGeneration = ({
                 if (!response.ok) {
                     let failureMsg = parsedMsg || buildApiRequestFailureMessage(response.status);
                     if (
+                        (isGoogleOfficialModel(currentModel) || isGoogleOfficialUrl(endpoint)) &&
+                        /user location is not supported/i.test(failureMsg)
+                    ) {
+                        failureMsg =
+                            'Google 官方 API 拒绝了当前代理/网络出口地区（User location is not supported）：请将代理节点固定切换到美国 / 日本 / 新加坡 / 台湾等支持地区，并避免自动测速切到香港或直连节点后重试';
+                    }
+                    if (
                         (response.status === 401 || response.status === 403) &&
                         (config?.isCustom || config?.apiProviderId)
                     ) {
@@ -8020,12 +8029,17 @@ export const useGeneration = ({
         if (config.apiProviderId && config.enabled === false) throw new Error('该模型或服务商已停用，请在 API 接入中启用');
         const currentModel = resolveModelTemplateId(config, isAnyFalImageModel(modelId)
             ? modelId
-            : isJimengNativeExpandModel(modelId)
+            : isGoogleOfficialModel(modelId) ||
+                isGeminiImageOfficialModel(modelId) ||
+                isOpenAiImageOfficialModel(modelId) ||
+                isAliyunImageOfficialModel(modelId) ||
+                isJimengNativeExpandModel(modelId)
               ? modelId
               : (config.modelName || modelId));
         const useJimengNative = isJimengNativeExpandModel(modelId);
         const supportsMask =
             Boolean(config.localComfy && config.localComfy.model !== 'h3' && config.localComfy.model !== 'moss-image') ||
+            isNanoBanana3OfficialModel(currentModel) ||
             currentModel.includes('gpt-image') ||
             currentModel.includes('gpt-4o-image') ||
             isAnyGptImageFalModel(currentModel) ||
@@ -8209,6 +8223,14 @@ export const useGeneration = ({
                 : { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` };
             Object.assign(headers, buildResult.headers);
                 appendRequestHeaders(headers, config?.requestHeaders);
+            if (
+                (isGoogleOfficialModel(currentModel) || isGeminiImageOfficialModel(currentModel)) &&
+                String(endpoint || baseUrl || '').includes('generativelanguage.googleapis.com')
+            ) {
+                headers['Content-Type'] = 'application/json';
+                headers['x-goog-api-key'] = apiKey;
+                delete headers['Authorization'];
+            }
             notifyApiTaskSent(endpoint);
             let response = config.localComfy ? await localComfyResponse(config, payload, { taskId: expandTaskId, nodeId: expandTaskId, onProgress: (progress) => gptOptions?.onProgress?.(progress), isCurrent: currentDocument }) : await fetchWithTauriProxy(endpoint, {
                 method: 'POST',
@@ -8218,11 +8240,22 @@ export const useGeneration = ({
             if (!config.localComfy) response = await retryCustomRoute(response, buildResult, headers);
             if (!response.ok) {
                 const errText = await response.text();
+                if (
+                    (isGoogleOfficialModel(currentModel) || isGoogleOfficialUrl(endpoint)) &&
+                    /user location is not supported/i.test(errText)
+                ) {
+                    throw new Error('Google 官方 API 拒绝了当前代理/网络出口地区（User location is not supported）：请将代理节点固定切换到美国 / 日本 / 新加坡 / 台湾等支持地区后重试');
+                }
                 throw new Error(`扩图请求失败: ${response.status} ${errText}`);
             }
             const rawResult = (await response.json()) as Record<string, unknown>;
         const result = config.customProtocol ? normalizeCustomMediaResponse(rawResult, config.customProtocol) : rawResult;
         if (config.customProtocol && result.status === 'FAILED') throw new Error(parseErrorMessage(result, '任务失败'));
+
+            if (isGoogleOfficialModel(currentModel) || isGeminiImageOfficialModel(currentModel)) {
+                const extracted = extractGeminiImageOfficialOutput(result);
+                return extracted.imageDataUrls.length > 0 ? extracted.imageDataUrls : null;
+            }
 
             if (
                 isAnyGptImageFalModel(currentModel) ||
@@ -8426,7 +8459,12 @@ export const useGeneration = ({
             let allRefs = [originalImageUrl, ...extraRefs];
             allRefs = await resolveContentRefsForGeneration(allRefs);
             const { isGlobalOssUploadEnabled } = await import('../../utils/mediaHostingOss');
-            const useOssForApi = !config.localComfy && !isGeminiNanoBanana3SoonModel(currentModel) && (genUseAliyunOss || isGlobalOssUploadEnabled());
+            const useOssForApi =
+                !config.localComfy &&
+                !isGeminiNanoBanana3SoonModel(currentModel) &&
+                !isGoogleOfficialModel(currentModel) &&
+                !isGeminiImageOfficialModel(currentModel) &&
+                (genUseAliyunOss || isGlobalOssUploadEnabled());
             const imageAsBase64 = !config.localComfy && Boolean(sourceSettings.ossImageBase64);
             if (useOssForApi || imageAsBase64) {
                 allRefs = await resolveGenReferenceUrlsForApi(allRefs, {
@@ -8544,11 +8582,22 @@ export const useGeneration = ({
         signal?.throwIfAborted();
         if (!response.ok) {
             const errText = await response.text();
+            if (
+                (isGoogleOfficialModel(currentModel) || isGoogleOfficialUrl(endpoint)) &&
+                /user location is not supported/i.test(errText)
+            ) {
+                throw new Error('Google 官方 API 拒绝了当前代理/网络出口地区（User location is not supported）：请将代理节点固定切换到美国 / 日本 / 新加坡 / 台湾等支持地区后重试');
+            }
             throw new Error(`改图请求失败: ${response.status} ${errText}`);
         }
         const rawResult = (await response.json()) as Record<string, unknown>;
         const result = config.customProtocol ? normalizeCustomMediaResponse(rawResult, config.customProtocol) : rawResult;
         if (config.customProtocol && result.status === 'FAILED') throw new Error(parseErrorMessage(result, '任务失败'));
+
+        if (isGoogleOfficialModel(currentModel) || isGeminiImageOfficialModel(currentModel)) {
+            const extracted = extractGeminiImageOfficialOutput(result);
+            return extracted.imageDataUrls.length > 0 ? extracted.imageDataUrls : null;
+        }
 
         if (
             isAnyGptImageFalModel(currentModel) ||
@@ -18179,7 +18228,28 @@ async function buildRequest(params: BuildRequestParams): Promise<{ endpoint: str
         const geminiBundle = googleImageOfficialSupportsVideoInput(currentModel)
             ? collectHappyHorseFalRefs({ refImages, refMetaByRawUrl })
             : { imageRefs: refImages, videoRefs: [] as string[], audioRefs: [] as string[] };
-        const hasImageRef = hasReferenceImage && geminiBundle.imageRefs.length > 0;
+        let effectiveImageRefs = geminiBundle.imageRefs;
+        let hasImageRef = hasReferenceImage && effectiveImageRefs.length > 0;
+        const nb3WantsUpscale =
+            isNanoBanana3OfficialModel(currentModel) &&
+            (node.settings as Record<string, unknown> | undefined)?.nb3OfficialTask === 'upscale';
+        if (nb3WantsUpscale && !hasImageRef) {
+            const nodeSettings = (node.settings || {}) as Record<string, unknown>;
+            const selfImageUrl = String(
+                nodeSettings._ossRemoteUrl ||
+                    nodeSettings.originalUrl ||
+                    (nodeSettings._assetId ? `local-asset://${String(nodeSettings._assetId)}` : '') ||
+                    node.content ||
+                    '',
+            ).trim();
+            if (selfImageUrl) {
+                effectiveImageRefs = [selfImageUrl];
+                hasImageRef = true;
+                console.log('[Gemini Image Official] 直接超分未外接参考图，自动使用当前节点已有图片作为超分原图');
+            } else {
+                throw new Error('Nano Banana 3「直接超分」需要先连接一张参考图，或在已有生成图的节点上点击超分');
+            }
+        }
         const geminiImagePlan = planGeminiImageOfficialRequest({
             currentModel,
             baseUrl,
@@ -18191,13 +18261,13 @@ async function buildRequest(params: BuildRequestParams): Promise<{ endpoint: str
         })!;
         endpoint = geminiImagePlan.endpoint;
 
-        if (hasImageRef && geminiBundle.imageRefs.length > geminiImagePlan.maxRefs) {
+        if (hasImageRef && effectiveImageRefs.length > geminiImagePlan.maxRefs) {
             throw new Error(`该 Gemini 官方模型最多支持 ${geminiImagePlan.maxRefs} 张参考图`);
         }
         const geminiInlineParts: GeminiImageOfficialInlineDataPart[] = [];
         const geminiRawImages = pickGeminiImageOfficialSourceImages({
             hasReferenceImage: hasImageRef,
-            refImages: geminiBundle.imageRefs,
+            refImages: effectiveImageRefs,
             maxRefs: geminiImagePlan.maxRefs,
         });
         if (geminiRawImages.length > 0) {

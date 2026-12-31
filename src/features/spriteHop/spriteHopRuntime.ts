@@ -1,6 +1,7 @@
 import Zip from 'jszip';
 import type { ApiConfig } from '../../config/api.types';
 import type { EditImageRunner } from '../../app/generation/editImage/editImageExecution';
+import { isNanoBanana3OfficialModel } from '../../config/googleOfficialModels';
 import { isGptImageBackgroundUiModel } from '../../utils/gptImage2OfficialSize';
 import { isAnyGptImageFalModel } from '../../utils/gptImage2Fal';
 import { isNanoBanana3FalModel } from '../../utils/nanoBanana3Fal';
@@ -79,6 +80,8 @@ export function supportsNativeTransparentModel(config: Pick<ApiConfig, 'id' | 'm
     if (
         isNanoBanana3FalModel(id)
         || isNanoBanana3FalModel(modelName)
+        || isNanoBanana3OfficialModel(id)
+        || isNanoBanana3OfficialModel(modelName)
         || isAnyGptImageFalModel(id)
         || isGptImageBackgroundUiModel(id)
         || isGptImageBackgroundUiModel(modelName)
