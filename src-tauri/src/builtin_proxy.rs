@@ -311,10 +311,12 @@ async fn proxy_handler(Json(req): Json<ProxyRequest>) -> impl IntoResponse {
     let timeout = if req.stream_response { 600u64 } else { 120u64 };
     let read_only = matches!(req.method.to_ascii_uppercase().as_str(), "GET" | "HEAD");
     let soon_hint = crate::http_clients::soonstudio_ipv4_hint(&req.url).await;
+    let proxy_cfg = crate::http_clients::current_outbound_proxy_config();
+    let outbound_decision = crate::http_clients::resolve_outbound_proxy_decision(&proxy_cfg, &req.url);
     let relay = crate::http_clients::host_is_comfly_or_t8(&req.url)
         || crate::http_clients::host_is_soonstudio(&req.url)
         || crate::http_clients::host_is_metaso(&req.url);
-    if relay {
+    if relay && proxy_cfg.mode != crate::http_clients::OutboundProxyMode::Custom {
         let direct = match direct_client(&req.url, &soon_hint, timeout) {
             Ok(client) => client,
             Err(e) => {
@@ -326,7 +328,8 @@ async fn proxy_handler(Json(req): Json<ProxyRequest>) -> impl IntoResponse {
             Err(ForwardError::BadRequest(msg)) => return plain_response(StatusCode::BAD_REQUEST, msg),
             Err(ForwardError::Transport(error)) => {
                 let msg = format!("Request failed: {}", crate::http_clients::transport_error(&error));
-                if !(read_only || error.is_connect())
+                if proxy_cfg.mode == crate::http_clients::OutboundProxyMode::Direct
+                    || !(read_only || error.is_connect())
                     || !crate::localhost_system_proxy_in_use()
                     || !(crate::http_clients::is_transient_handshake_error(&msg)
                         || crate::http_clients::is_system_proxy_tunnel_error(&msg))
@@ -338,42 +341,49 @@ async fn proxy_handler(Json(req): Json<ProxyRequest>) -> impl IntoResponse {
         }
     }
     let custom_client;
-    let client: &HttpClient =
-        if crate::http_clients::needs_http1_only(&req.url) || soon_hint.is_some() {
-            let mut b = reqwest::Client::builder()
-                .connect_timeout(std::time::Duration::from_secs(30))
-                .timeout(std::time::Duration::from_secs(timeout))
-                .use_native_tls();
-            if crate::http_clients::needs_http1_only(&req.url) {
-                b = b.http1_only();
-            }
-            if let Some((ref host, addr)) = soon_hint {
-                b = b.resolve(host, addr);
-            }
-            match HttpClient::build(b) {
-                Ok(c) => {
-                    custom_client = c;
-                    &custom_client
-                }
-                Err(e) => {
-                    return (
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        [(axum::http::header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")],
-                        format!("Failed to build client: {}", e),
-                    )
-                        .into_response();
-                }
-            }
-        } else {
-            crate::http_clients::shared()
+    let needs_custom = crate::http_clients::needs_http1_only(&req.url)
+        || soon_hint.is_some()
+        || !matches!(outbound_decision, crate::http_clients::OutboundProxyDecision::SystemDefault);
+    let client: &HttpClient = if needs_custom {
+        let mut b = reqwest::Client::builder()
+            .connect_timeout(std::time::Duration::from_secs(30))
+            .timeout(std::time::Duration::from_secs(timeout))
+            .use_native_tls();
+        if crate::http_clients::needs_http1_only(&req.url) {
+            b = b.http1_only();
+        }
+        if let Some((ref host, addr)) = soon_hint {
+            b = b.resolve(host, addr);
+        }
+        b = match crate::http_clients::apply_outbound_proxy(b, &outbound_decision) {
+            Ok(builder) => builder,
+            Err(e) => return plain_response(StatusCode::INTERNAL_SERVER_ERROR, e),
         };
+        match HttpClient::build(b) {
+            Ok(c) => {
+                custom_client = c;
+                &custom_client
+            }
+            Err(e) => {
+                return (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    [(axum::http::header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")],
+                    format!("Failed to build client: {}", e),
+                )
+                    .into_response();
+            }
+        }
+    } else {
+        crate::http_clients::shared()
+    };
 
     let resp = match forward(client, &req, timeout).await {
         Ok(resp) => resp,
         Err(ForwardError::BadRequest(msg)) => return plain_response(StatusCode::BAD_REQUEST, msg),
         Err(ForwardError::Transport(error)) => {
             let msg = format!("Request failed: {}", crate::http_clients::transport_error(&error));
-            if !(read_only || error.is_connect())
+            if proxy_cfg.mode != crate::http_clients::OutboundProxyMode::System
+                || !(read_only || error.is_connect())
                 || !crate::http_clients::should_retry_direct_after_system_proxy(&msg)
             {
                 return plain_response(StatusCode::BAD_GATEWAY, msg);

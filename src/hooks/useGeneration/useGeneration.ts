@@ -515,6 +515,22 @@ import {
     sandAiMagi2RequestHeaders,
 } from './sandAiMagi2RequestAdapter';
 import {
+    isSandAiMagi25Model,
+    sandAiMagi25Mode,
+    SAND_AI_MAGI25_API_MODEL,
+    SAND_AI_MAGI25_MAX_AUDIOS,
+    SAND_AI_MAGI25_MAX_IMAGES,
+    SAND_AI_MAGI25_MAX_VIDEOS,
+} from '../../utils/sandAiMagi25Soon';
+import {
+    assertSandAiMagi25PublicHttps,
+    planSandAiMagi25Request,
+    resolveSandAiMagi25ApiKey,
+    sandAiMagi25ApiOrigin,
+    sandAiMagi25PollUrl,
+    sandAiMagi25RequestHeaders,
+} from './sandAiMagi25RequestAdapter';
+import {
     isSeedance26SoonModel,
     resolveSeedance26SoonWorkflowMode,
     seedance26SoonMediaLimits,
@@ -6380,6 +6396,8 @@ export const useGeneration = ({
                         ? { soonChannelGroup: museVideoChannelGroup(node.settings || {}, apiKey) }
                         : isSeedance26SoonModel(currentModel)
                           ? { soonChannelGroup: resolveSeedance26SoonChannelGroup(currentModel, node.settings?.platformGroup, apiKey) }
+                        : isSandAiMagi25Model(currentModel)
+                          ? { soonChannelGroup: resolveSoonChannelGroup(node.settings?.platformGroup, apiKey) }
                         : soonMjImage || ((isMiniMaxH3Model(currentModel) || isHailuoModel(currentModel)) && isSoonMiniMaxH3BaseUrl(baseUrl))
                           ? {
                                 soonChannelGroup: resolveSoonChannelGroup(node.settings?.platformGroup, apiKey),
@@ -16471,6 +16489,68 @@ async function buildRequest(params: BuildRequestParams): Promise<{ endpoint: str
                 videos: resolvedVideos.length,
                 audios: resolvedAudios.length,
             });
+        } else if (isSandAiMagi25Model(currentModel)) {
+            const settingsRec = (node.settings || {}) as Record<string, unknown>;
+            const mode = sandAiMagi25Mode(settingsRec);
+            const magiApiKey = resolveSandAiMagi25ApiKey(apiKey);
+            const magiOrigin = sandAiMagi25ApiOrigin();
+            const resolveOne = async (raw: string, mediaType: 'image' | 'video' | 'audio', label: string) => {
+                const meta = refMetaByRawUrl?.get(raw);
+                const url = await resolveFalMediaUrl(raw, {
+                    apiKey: magiApiKey,
+                    baseUrl: magiOrigin,
+                    assetId: meta?.assetId,
+                    mediaType,
+                });
+                return assertSandAiMagi25PublicHttps(url, label);
+            };
+            let resolvedImages: string[] = [];
+            let resolvedVideos: string[] = [];
+            let resolvedAudios: string[] = [];
+
+            if (mode === 'reference') {
+                const { imageUrlsRaw, videoUrlsRaw, audioUrlsRaw } = collectOmniCanvasMediaRefs({
+                    refImages,
+                    refMetaByRawUrl,
+                    videoPortRef:
+                        getConnectedImageForInput(node.id, 'video') ||
+                        getConnectedImageForInput(node.id, 'reference_video'),
+                    audioPortRef:
+                        getConnectedImageForInput(node.id, 'audio') ||
+                        getConnectedImageForInput(node.id, 'reference_audio'),
+                });
+                [resolvedImages, resolvedVideos, resolvedAudios] = await Promise.all([
+                    Promise.all(imageUrlsRaw.slice(0, SAND_AI_MAGI25_MAX_IMAGES).map((u) => resolveOne(u, 'image', '参考图'))),
+                    Promise.all(videoUrlsRaw.slice(0, SAND_AI_MAGI25_MAX_VIDEOS).map((u) => resolveOne(u, 'video', '参考视频'))),
+                    Promise.all(audioUrlsRaw.slice(0, SAND_AI_MAGI25_MAX_AUDIOS).map((u) => resolveOne(u, 'audio', '参考音频'))),
+                ]);
+            }
+
+            const magiPlan = planSandAiMagi25Request({
+                currentModel,
+                apiKey: magiApiKey,
+                platformGroup: settingsRec.platformGroup,
+                mode,
+                prompt,
+                duration: String(settingsRec.duration || duration || '5s'),
+                ratio: String(settingsRec.ratio || ratio || 'Auto'),
+                referenceImages: resolvedImages,
+                referenceVideos: resolvedVideos,
+                referenceAudios: resolvedAudios,
+            })!;
+            endpoint = magiPlan.endpoint;
+            payload = magiPlan.payload;
+            requestHeaders = magiPlan.headers;
+            useMultipart = false;
+            console.log('[MAGI-2.5 Soon] POST', endpoint, {
+                mode: magiPlan.effectiveMode,
+                duration: magiPlan.duration,
+                aspect_ratio: magiPlan.aspectRatio,
+                resolution: magiPlan.resolution,
+                images: resolvedImages.length,
+                videos: resolvedVideos.length,
+                audios: resolvedAudios.length,
+            });
         } else if (isSeedance26SoonModel(currentModel)) {
             const settingsRec = (node.settings || {}) as Record<string, unknown>;
             const mode = resolveSeedance26SoonWorkflowMode(settingsRec);
@@ -16676,6 +16756,7 @@ async function buildRequest(params: BuildRequestParams): Promise<{ endpoint: str
             !isHappyWanComflyModel(currentModel) &&
             !isKling40VideoModel(currentModel) &&
             !isSandAiMagi2Model(currentModel) &&
+            !isSandAiMagi25Model(currentModel) &&
             !isSeedance26SoonModel(currentModel) &&
             !isOpenRouterVideoModel(currentModel)
         ) {
@@ -18911,7 +18992,7 @@ async function buildRequest(params: BuildRequestParams): Promise<{ endpoint: str
     }
     
     // 【新增】在所有 payload 中添加 angle_parameters（如果有）
-    if (angleMetadata && !isGoogleOfficialModel(currentModel) && !isGeminiImageOfficialModel(currentModel) && !isGeminiVeoOfficialModel(currentModel) && !isSeedreamSoonModel(currentModel) && !isGeminiNanoBanana3SoonModel(currentModel) && !isOpenAiImageOfficialModel(currentModel) && !isKling40VideoModel(currentModel) && !isMuseVideoModel(currentModel) && !isSandAiMagi2Model(currentModel) && !isSeedance26SoonModel(currentModel) && !isGeminiOmniFlashSoonModel(currentModel)) {
+    if (angleMetadata && !isGoogleOfficialModel(currentModel) && !isGeminiImageOfficialModel(currentModel) && !isGeminiVeoOfficialModel(currentModel) && !isSeedreamSoonModel(currentModel) && !isGeminiNanoBanana3SoonModel(currentModel) && !isOpenAiImageOfficialModel(currentModel) && !isKling40VideoModel(currentModel) && !isMuseVideoModel(currentModel) && !isSandAiMagi2Model(currentModel) && !isSandAiMagi25Model(currentModel) && !isSeedance26SoonModel(currentModel) && !isGeminiOmniFlashSoonModel(currentModel)) {
         if (useMultipart && payload instanceof FormData) {
             // FormData 格式：添加为 JSON 字符串
             payload.append('angle_parameters', JSON.stringify(angleMetadata));
@@ -22948,11 +23029,11 @@ async function handleResponse(params: HandleResponseParams) {
         const wanTid = (result.task_id ?? d?.task_id ?? result.id ?? d?.id) as string | undefined | null;
         if (wanTid) remoteTaskId = String(wanTid);
     }
-    if (isVideoGeneration && (isKling40VideoModel(currentModel) || isMuseVideoModel(currentModel) || isSandAiMagi2Model(currentModel) || isSeedance26SoonModel(currentModel) || isGeminiOmniFlashSoonModel(currentModel))) {
+    if (isVideoGeneration && (isKling40VideoModel(currentModel) || isMuseVideoModel(currentModel) || isSandAiMagi2Model(currentModel) || isSandAiMagi25Model(currentModel) || isSeedance26SoonModel(currentModel) || isGeminiOmniFlashSoonModel(currentModel))) {
         const d = result.data && typeof result.data === 'object' ? (result.data as Record<string, unknown>) : null;
         const soonTid = isGeminiOmniFlashSoonModel(currentModel)
             ? extractGeminiOmniFlashSoonRequestId(result as Record<string, unknown>)
-            : isSandAiMagi2Model(currentModel)
+            : (isSandAiMagi2Model(currentModel) || isSandAiMagi25Model(currentModel))
               ? ((result.request_id ?? result.task_id ?? d?.request_id ?? d?.task_id ?? result.id ?? d?.id ?? params.requestHeaders?.['x-studio-client-task']) as string | undefined | null)
               : ((result.task_id ?? d?.task_id ?? result.id ?? d?.id) as string | undefined | null);
         if (soonTid) remoteTaskId = String(soonTid);
@@ -23097,7 +23178,7 @@ async function handleResponse(params: HandleResponseParams) {
         
         const pollCadence: GenerationPollCadence = !isVideoGeneration && !isMidjourney
             ? 'fast-image'
-            : isMiniMaxH3Model(currentModel) || isOminiVideoModel(currentModel) || isKling40VideoModel(currentModel) || isGeminiOmniFlashSoonModel(currentModel)
+            : isMiniMaxH3Model(currentModel) || isOminiVideoModel(currentModel) || isKling40VideoModel(currentModel) || isGeminiOmniFlashSoonModel(currentModel) || isSandAiMagi25Model(currentModel)
               ? 'slow-video'
               : isWan30ApiVideoModel(currentModel) || isHappyWanComflyModel(currentModel)
                 ? 'wan30'
@@ -23278,6 +23359,8 @@ async function handleResponse(params: HandleResponseParams) {
                         pollUrl = kling40PollUrl(String(remoteTaskId), creationEndpoint);
                     } else if (isSandAiMagi2Model(currentModel)) {
                         pollUrl = sandAiMagi2PollUrl(String(remoteTaskId), creationEndpoint);
+                    } else if (isSandAiMagi25Model(currentModel)) {
+                        pollUrl = sandAiMagi25PollUrl(String(remoteTaskId), creationEndpoint);
                     } else if (isSeedance26SoonModel(currentModel)) {
                         pollUrl = seedance26SoonPollUrl(String(remoteTaskId), creationEndpoint);
                     } else if (isGeminiOmniFlashSoonModel(currentModel)) {
@@ -23397,6 +23480,13 @@ async function handleResponse(params: HandleResponseParams) {
                     pollHeaders.Authorization = `Bearer ${soonKey}`;
                     const reqModel = params.requestHeaders?.['x-studio-request-model'] || 'sand-ai/magi-2';
                     Object.assign(pollHeaders, sandAiMagi2RequestHeaders(reqModel, soonKey));
+                }
+                if (isSandAiMagi25Model(currentModel)) {
+                    const soonKey = resolveSandAiMagi25ApiKey(apiKey);
+                    pollHeaders.Authorization = `Bearer ${soonKey}`;
+                    const reqModel = params.requestHeaders?.['x-studio-request-model'] || SAND_AI_MAGI25_API_MODEL;
+                    const submitGroup = params.requestHeaders?.['x-studio-channel-group'] || node.settings?.platformGroup;
+                    Object.assign(pollHeaders, sandAiMagi25RequestHeaders(reqModel, soonKey, undefined, submitGroup));
                 }
                 if (isSeedance26SoonModel(currentModel)) {
                     const soonKey = resolveSeedance26SoonApiKey(apiKey);

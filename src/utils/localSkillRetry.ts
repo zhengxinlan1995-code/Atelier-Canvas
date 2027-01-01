@@ -23,6 +23,14 @@ export function localSkillModelError(raw: string, status?: number): ModelFailure
         requestId ||= message.match(/\brequest[_ -]id\s*[:：=]\s*([a-z\d._-]{1,200})/i)?.[1];
         return Object.assign(new Error(message), { status, code: 'INSUFFICIENT_BALANCE', requestId, retryable: false });
     }
+    if (/user location is not supported/i.test(message)) {
+        return Object.assign(
+            new Error(
+                'Google 官方 API 不支持当前代理出口地区（最常见为香港节点或自动测速切到香港）。请将代理节点（或 generativelanguage.googleapis.com 分流规则）固定切换到美国、日本、新加坡或台湾后重试。',
+            ),
+            { status, code: code || 'FAILED_PRECONDITION', requestId, retryable: false },
+        );
+    }
     const outdatedCli = /Grok CLI version[\s\S]*outdated/i.test(message);
     const parameter = /(?:temperature|top_p|reasoning_effort|thinking|max_tokens|max_completion_tokens)/i.test(message)
         && /deprecated|not supported|unsupported|not allowed|does not support/i.test(message);

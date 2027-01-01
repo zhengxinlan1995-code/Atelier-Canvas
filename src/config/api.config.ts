@@ -7,6 +7,13 @@ import { GOOGLE_OFFICIAL_CHAT_CONFIGS, GOOGLE_OFFICIAL_VIDEO_CONFIGS } from './g
 import { ApiConfig, type ApiType } from './api.types';
 import { SEEDANCE_ARK_OFFICIAL_URL } from '../utils/seedanceArkUrl';
 import {
+    SAND_AI_MAGI25_API_MODEL,
+    SAND_AI_MAGI25_BASE_URL,
+    SAND_AI_MAGI25_DURATIONS,
+    SAND_AI_MAGI25_MODEL_ID,
+    SAND_AI_MAGI25_RESOLUTIONS,
+} from '../utils/sandAiMagi25Soon';
+import {
     GROK_VIDEO_DURATIONS,
     GROK_3_VIDEO_FAL_DURATIONS,
     GROK_15_VIDEO_DURATIONS,
@@ -245,6 +252,7 @@ export const DEFAULT_API_CONFIGS: ApiConfig[] = [
     { id: SEEDANCE_26_FLASH_SDOLS_MODEL_ID, provider: 'Seedance 2.6 Flash API', modelName: SDOLS_SEEDANCE26_FLASH_DEFAULT_MODEL, type: 'Video', key: '', url: DEFAULT_BASE_URL, durations: [...SEEDANCE_25_SDOLS_DURATIONS], resolutions: [...SEEDANCE_26_FLASH_SDOLS_RESOLUTIONS] },
     { id: SEEDANCE_26_SOON_MODEL_ID, provider: 'Seedance 2.6 - Soon', modelName: SEEDANCE_26_SOON_API_MODEL, type: 'Video', key: '', url: SEEDANCE_26_SOON_BASE_URL, followGlobalBaseUrl: false, durations: [...SEEDANCE_26_SOON_DURATIONS], resolutions: [...SEEDANCE_26_SOON_RESOLUTIONS] },
     { id: SEEDANCE_26_FLASH_SOON_MODEL_ID, provider: 'Seedance 2.6 Flash - Soon', modelName: SEEDANCE_26_FLASH_SOON_API_MODEL, type: 'Video', key: '', url: SEEDANCE_26_SOON_BASE_URL, followGlobalBaseUrl: false, durations: [...SEEDANCE_26_SOON_DURATIONS], resolutions: [...SEEDANCE_26_FLASH_SOON_RESOLUTIONS] },
+    { id: SAND_AI_MAGI25_MODEL_ID, provider: 'MAGI-2.5', modelName: SAND_AI_MAGI25_API_MODEL, type: 'Video', key: '', url: SAND_AI_MAGI25_BASE_URL, followGlobalBaseUrl: false, durations: [...SAND_AI_MAGI25_DURATIONS], resolutions: [...SAND_AI_MAGI25_RESOLUTIONS] },
     // Seedance 官方（需本地代理）
     { id: 'seedance-1.5-pro', provider: 'Seedance 1.5 Pro', modelName: 'doubao-seedance-1-5-pro-251215', type: 'Video', key: '', url: SEEDANCE_ARK_OFFICIAL_URL, durations: ['4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s'] },
     { id: 'seedance-1-0-pro', provider: 'Seedance 1.0 Pro', modelName: 'doubao-seedance-1-0-pro-250528', type: 'Video', key: '', url: SEEDANCE_ARK_OFFICIAL_URL, durations: ['2s', '3s', '4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s'] },

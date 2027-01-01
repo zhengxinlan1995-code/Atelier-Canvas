@@ -2590,7 +2590,6 @@ fn localhost_system_proxy_enabled() -> bool {
     localhost_system_proxy_in_use()
 }
 
-#[cfg(target_os = "windows")]
 fn normalize_proxy_url(raw: &str) -> Option<String> {
     let v = raw.trim();
     if v.is_empty() {
@@ -2602,7 +2601,13 @@ fn normalize_proxy_url(raw: &str) -> Option<String> {
     Some(format!("http://{}", v))
 }
 
-#[cfg(target_os = "windows")]
+pub(crate) fn pick_proxy_from_proxy_server_value_cross(
+    proxy_server: &str,
+    target_url: &str,
+) -> Option<String> {
+    pick_proxy_from_proxy_server_value(proxy_server, target_url)
+}
+
 fn pick_proxy_from_proxy_server_value(proxy_server: &str, target_url: &str) -> Option<String> {
     let raw = proxy_server.trim();
     if raw.is_empty() {
@@ -2636,7 +2641,7 @@ fn pick_proxy_from_proxy_server_value(proxy_server: &str, target_url: &str) -> O
 }
 
 #[cfg(target_os = "windows")]
-fn resolve_windows_system_proxy_url(target_url: &str) -> Option<String> {
+pub(crate) fn resolve_windows_system_proxy_url(target_url: &str) -> Option<String> {
     use winreg::enums::HKEY_CURRENT_USER;
     use winreg::RegKey;
 
@@ -2653,11 +2658,39 @@ fn resolve_windows_system_proxy_url(target_url: &str) -> Option<String> {
 }
 
 #[cfg(not(target_os = "windows"))]
-fn resolve_windows_system_proxy_url(_target_url: &str) -> Option<String> {
+pub(crate) fn resolve_windows_system_proxy_url(_target_url: &str) -> Option<String> {
     None
 }
 
-fn read_env_https_proxy() -> Option<String> {
+#[cfg(target_os = "windows")]
+pub(crate) fn read_windows_internet_proxy_settings() -> (bool, Option<String>, Option<String>) {
+    use winreg::enums::HKEY_CURRENT_USER;
+    use winreg::RegKey;
+
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let Ok(settings) =
+        hkcu.open_subkey("Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings")
+    else {
+        return (false, None, None);
+    };
+    let proxy_enable = settings.get_value::<u32, _>("ProxyEnable").unwrap_or(0) != 0;
+    let proxy_server = settings
+        .get_value::<String, _>("ProxyServer")
+        .ok()
+        .filter(|s| !s.trim().is_empty());
+    let auto_config_url = settings
+        .get_value::<String, _>("AutoConfigURL")
+        .ok()
+        .filter(|s| !s.trim().is_empty());
+    (proxy_enable, proxy_server, auto_config_url)
+}
+
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn read_windows_internet_proxy_settings() -> (bool, Option<String>, Option<String>) {
+    (false, None, None)
+}
+
+pub(crate) fn read_env_https_proxy() -> Option<String> {
     for key in [
         "HTTPS_PROXY",
         "https_proxy",
@@ -2762,20 +2795,31 @@ async fn proxy_fetch(args: ProxyFetchArgs) -> Result<String, String> {
         args.url,
         timeout
     );
-    // 无特殊配置（Gemini·Soon·T8 http1_only / IPv4）时复用共享客户端。
-    // Comfy / T8 / Soon：没开代理时直接 no_proxy + HTTP/1.1 + IPv4。开了本机代理也先直连，握手失败再走代理。
+    let global_proxy_cfg = http_clients::current_outbound_proxy_config();
+    let global_proxy_decision =
+        http_clients::resolve_outbound_proxy_decision(&global_proxy_cfg, &args.url);
+    let (upstream_proxy, force_global_direct) = match &global_proxy_decision {
+        http_clients::OutboundProxyDecision::Proxy(url) => (Some(url.clone()), false),
+        http_clients::OutboundProxyDecision::Direct => (None, true),
+        http_clients::OutboundProxyDecision::SystemDefault => (None, false),
+    };
+    // 无特殊配置（上游代理 / Gemini·Soon·T8 http1_only / IPv4）时复用共享客户端。
+    // Comfy / T8 / Soon：非显式自定义代理模式下先直连，握手失败再走系统代理。
     let soon_hint = http_clients::soonstudio_ipv4_hint(&args.url).await;
     let retry_handshake = http_clients::host_is_soonstudio(&args.url)
         || http_clients::host_is_comfly_or_t8(&args.url)
         || args.url.contains("generativelanguage.googleapis.com");
-    let relay_without_explicit_proxy = http_clients::host_is_soonstudio(&args.url)
-        || http_clients::host_is_comfly_or_t8(&args.url);
-    let mut force_direct = relay_without_explicit_proxy;
+    let relay_without_explicit_proxy =
+        global_proxy_cfg.mode != http_clients::OutboundProxyMode::Custom
+            && (http_clients::host_is_soonstudio(&args.url)
+                || http_clients::host_is_comfly_or_t8(&args.url));
+    let mut force_direct = force_global_direct || relay_without_explicit_proxy;
     let mut tried_direct = force_direct;
     let mut tried_system = false;
     let response = loop {
         let owned_client;
         let client: &http_clients::HttpClient = if force_direct
+            || upstream_proxy.is_some()
             || http_clients::needs_http1_only(&args.url)
             || soon_hint.is_some()
         {
@@ -2786,6 +2830,9 @@ async fn proxy_fetch(args: ProxyFetchArgs) -> Result<String, String> {
                 .use_native_tls();
             if force_direct {
                 client_builder = client_builder.no_proxy();
+            } else {
+                client_builder =
+                    http_clients::apply_outbound_proxy(client_builder, &global_proxy_decision)?;
             }
             if http_clients::needs_http1_only(&args.url) {
                 client_builder = client_builder.http1_only();
@@ -2879,9 +2926,10 @@ async fn proxy_fetch(args: ProxyFetchArgs) -> Result<String, String> {
                 let handshake_failed = http_clients::is_transient_handshake_error(&msg)
                     || http_clients::is_system_proxy_tunnel_error(&msg);
                 if force_direct
+                    && !force_global_direct
                     && !tried_system
                     && handshake_failed
-                    && localhost_system_proxy_in_use()
+                    && (upstream_proxy.is_some() || localhost_system_proxy_in_use())
                 {
                     log::warn!("[proxy_fetch] 直连握手失败，改走本机代理: {}", msg);
                     force_direct = false;
@@ -2889,6 +2937,7 @@ async fn proxy_fetch(args: ProxyFetchArgs) -> Result<String, String> {
                     continue;
                 }
                 if !force_direct
+                    && global_proxy_cfg.mode == http_clients::OutboundProxyMode::System
                     && !tried_direct
                     && http_clients::should_retry_direct_after_system_proxy(&msg)
                 {
@@ -2947,9 +2996,19 @@ async fn proxy_fetch_raw(args: ProxyFetchArgs) -> Result<ProxyFetchRawResponse, 
         }
     }
 
-    // Comfy / T8 / Soon 没开代理时先直连。开了本机代理也先直连，握手失败再走代理。
-    let relay_without_explicit_proxy = is_soonstudio || is_comfly_or_t8;
-    let mut force_direct = relay_without_explicit_proxy;
+    let global_proxy_cfg = http_clients::current_outbound_proxy_config();
+    let global_proxy_decision =
+        http_clients::resolve_outbound_proxy_decision(&global_proxy_cfg, &args.url);
+    let (upstream_proxy, force_global_direct) = match &global_proxy_decision {
+        http_clients::OutboundProxyDecision::Proxy(url) => (Some(url.clone()), false),
+        http_clients::OutboundProxyDecision::Direct => (None, true),
+        http_clients::OutboundProxyDecision::SystemDefault => (None, false),
+    };
+    // Comfy / T8 / Soon：非显式自定义代理模式下先直连，握手失败再走系统代理。
+    let relay_without_explicit_proxy =
+        global_proxy_cfg.mode != http_clients::OutboundProxyMode::Custom
+            && (is_soonstudio || is_comfly_or_t8);
+    let mut force_direct = force_global_direct || relay_without_explicit_proxy;
     let mut tried_direct = force_direct;
     let mut tried_system = false;
 
@@ -2964,6 +3023,8 @@ async fn proxy_fetch_raw(args: ProxyFetchArgs) -> Result<ProxyFetchRawResponse, 
             .use_native_tls();
         if direct {
             b = b.no_proxy();
+        } else {
+            b = http_clients::apply_outbound_proxy(b, &global_proxy_decision)?;
         }
         if http1_only {
             b = b.http1_only();
@@ -2975,9 +3036,9 @@ async fn proxy_fetch_raw(args: ProxyFetchArgs) -> Result<ProxyFetchRawResponse, 
             .map_err(|e| format!("Failed to build client: {}", e))
     };
 
-    // 无特殊配置（IPv4 resolve / http1_only）时复用共享客户端
+    // 无特殊配置（IPv4 resolve / 上游代理 / http1_only）时复用共享客户端
     let needs_custom_client = |direct: bool| {
-        direct || soon_hint.is_some() || prefer_http1
+        direct || upstream_proxy.is_some() || soon_hint.is_some() || prefer_http1
     };
 
     // 只读请求可重试断流；写请求只在建立连接失败时重试。
@@ -3058,9 +3119,10 @@ async fn proxy_fetch_raw(args: ProxyFetchArgs) -> Result<ProxyFetchRawResponse, 
                 let transient = http_clients::is_transient_handshake_error(&msg);
                 // 首次断连先短暂退避，连续直连失败时把最后一次机会留给已开启的本机代理。
                 if force_direct
+                    && !force_global_direct
                     && !tried_system
                     && ((attempt > 0 && transient) || http_clients::is_system_proxy_tunnel_error(&msg))
-                    && localhost_system_proxy_in_use()
+                    && (upstream_proxy.is_some() || localhost_system_proxy_in_use())
                 {
                     log::warn!("[proxy_fetch_raw] 直连握手失败，改走本机代理: {}", msg);
                     force_direct = false;
@@ -3074,6 +3136,7 @@ async fn proxy_fetch_raw(args: ProxyFetchArgs) -> Result<ProxyFetchRawResponse, 
                     continue;
                 }
                 if !force_direct
+                    && global_proxy_cfg.mode == http_clients::OutboundProxyMode::System
                     && !tried_direct
                     && http_clients::should_retry_direct_after_system_proxy(&msg)
                 {
@@ -5610,6 +5673,9 @@ pub fn run() {
       http_clients::get_http_mode,
       http_clients::diagnose_gateway_dns,
       http_clients::set_http_mode,
+      http_clients::get_outbound_proxy_config,
+      http_clients::set_outbound_proxy_config,
+      http_clients::test_google_outbound_proxy,
       proxy_fetch_json,
       openai_image_hosting::proxy_openai_image_to_host,
       oss_put_object,
@@ -5851,6 +5917,7 @@ pub fn run() {
     ])
     .setup(|app| {
       http_clients::load_http_mode(app.handle());
+      http_clients::load_outbound_proxy_config(app.handle());
       // 上次在设置里请求的 WebView2 缓存清理：必须在主窗口（WebView2）创建前执行。
       webview_cache_cleanup::run_pending(app.handle());
 

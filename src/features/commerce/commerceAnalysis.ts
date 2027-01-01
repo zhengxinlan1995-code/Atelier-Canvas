@@ -9,6 +9,7 @@ import { postAgentChatRequest, readAgentChatStream, type PostAgentChatRequestPar
 import { loadChatApiProtocol } from '../../utils/webSearchChat';
 import { resolveNodeApiKey } from '../../utils/nodeApiKeyResolver';
 import { localSkillModelError } from '../../utils/localSkillRetry';
+import { DEFAULT_CHAT_MAX_TOKENS } from '../../utils/reasoningEffort';
 import { requestCanvasAccountVision } from '../../utils/toolVisionModels';
 import type { CommerceBlueprint } from './commerce';
 
@@ -63,7 +64,7 @@ export async function requestCommerceVision(prompt: string, urls: string[], conf
     signal?.throwIfAborted();
     const apiProtocol = config.chatProtocol || loadChatApiProtocol();
     const response = await postAgentChatRequest({ format: 'openai', apiProtocol, baseUrl, apiKey, modelId: config.id, modelName: config.modelName || config.id,
-        stream: true, maxTokens: 6000, temperature: .2, signal, ...options,
+        stream: true, maxTokens: DEFAULT_CHAT_MAX_TOKENS, temperature: .2, signal, ...options,
         messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, ...images.map(url => ({ type: 'image_url' as const, image_url: { url, ...(imageDetail && { detail: imageDetail }) } }))] }] });
     if (!response.ok) throw localSkillModelError(await response.text(), response.status);
     const responses = apiProtocol === 'responses' && !config.nativeChat && !isOpenRouterModel(config.id) && !isOpenRouterUrl(baseUrl) && !isRunwareModel(config.id) && !isRunningHubModel(config.id);

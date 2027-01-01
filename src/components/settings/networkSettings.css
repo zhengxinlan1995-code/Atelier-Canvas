@@ -119,6 +119,53 @@
 .network-footer { padding-top: 10px; border-top: 1px solid var(--net-border); align-items: center; }
 .network-log { margin-top: 10px; text-align: end; }
 .network-log pre { margin: 0 0 6px; padding: 10px; border-radius: 6px; background: var(--net-button); text-align: start; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; font-size: 11px; }
+.network-proxy-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+}
+.network-proxy-input {
+    flex: 1 1 220px;
+    min-width: 0;
+    min-height: 32px;
+    padding: 5px 10px;
+    border: 1px solid var(--net-border);
+    border-radius: 7px;
+    background: var(--net-popover);
+    color: var(--net-text);
+    font: inherit;
+    font-size: 12px;
+    outline: none;
+}
+.network-proxy-input:focus {
+    border-color: var(--net-muted);
+}
+.network-proxy-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--net-border);
+}
+.network-proxy-status {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--net-muted);
+    overflow-wrap: anywhere;
+}
+.network-proxy-status.is-ok { color: var(--net-success); }
+.network-proxy-status.is-error { color: var(--net-error); }
+.network-proxy-buttons {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
 @container (max-width: 540px) {
     .network-card { padding: 14px; }
     .network-card-head { flex-wrap: wrap; gap: 10px; }

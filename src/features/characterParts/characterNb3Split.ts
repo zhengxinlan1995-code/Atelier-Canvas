@@ -6,6 +6,7 @@ import type { ApiConfig } from '../../config/api.types';
 import { apiConfigManager } from '../../config';
 import type { EditImageRunner } from '../../app/generation/editImage/editImageExecution';
 import { getResolutionsForModel } from '../../config/api.constants';
+import { DEFAULT_CHAT_MAX_TOKENS } from '../../utils/reasoningEffort';
 import { requestCommerceVision } from '../commerce/commerceAnalysis';
 import { createNb3Splitter, runIterativeLayerSplit, type IterativeSplitChannel } from '../../services/iterativeLayerSplit';
 import { transparentizeLayer } from '../../services/oneClickLayerSplitRuntime';
@@ -70,7 +71,7 @@ async function analyzeLayers(source: HTMLCanvasElement, layers: SplitLayer[], in
         try {
             const text = await requestCommerceVision(buildLayerAnalysisPrompt(boxes, from, to, instruction),
                 [sourceRef, ...layers.slice(start, to).map(l => grayThumb(l.canvas))], config, group, signal,
-                { maxTokens: Math.min(chat.chatCapabilities?.maxOutputTokens || Infinity, 4096) });
+                { maxTokens: Math.min(chat.chatCapabilities?.maxOutputTokens || Infinity, DEFAULT_CHAT_MAX_TOKENS) });
             for (const row of parseLayerAnalysis(text, layers.length, from, to)) rows[row.index - 1] = row;
         } catch (error) {
             if (signal.aborted) throw error;

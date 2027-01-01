@@ -20,6 +20,7 @@ import { getCustomModelConfig } from '../config/customModelTemplates';
 import { resolveCustomVideoControls } from '../config/customVideoControls';
 import { isMuseVideoModel, museVideoMode } from './museVideo';
 import { isSandAiMagi2Model, sandAiMagi2Mode } from './sandAiMagi2Soon';
+import { isSandAiMagi25Model } from './sandAiMagi25Soon';
 import { isSeedance26SoonModel, resolveSeedance26SoonWorkflowMode } from './seedance26Soon';
 import { museVideoChannelGroup } from './soonVideoApi';
 
@@ -43,6 +44,7 @@ export function isGenVideoFramesMode(node: CanvasNode | undefined): boolean {
     const model = String(settings?.model || '');
     if (isMuseVideoModel(model)) return museVideoChannelGroup(settings) === 'vip' && museVideoMode(settings || {}) === 'frames';
     if (isSandAiMagi2Model(model)) return sandAiMagi2Mode(settings || {}) === 'frames';
+    if (isSandAiMagi25Model(model)) return false;
     if (isSeedance26SoonModel(model)) return resolveSeedance26SoonWorkflowMode(settings || {}) === 'frames';
     const custom = getCustomModelConfig(model);
     if (custom?.customProtocol && !custom.localComfy) {

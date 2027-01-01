@@ -28,6 +28,12 @@ import {
     sandAiMagi2PollUrl,
     sandAiMagi2RequestHeaders,
 } from './useGeneration/sandAiMagi2RequestAdapter';
+import { isSandAiMagi25Model, SAND_AI_MAGI25_API_MODEL } from '../utils/sandAiMagi25Soon';
+import {
+    resolveSandAiMagi25ApiKey,
+    sandAiMagi25PollUrl,
+    sandAiMagi25RequestHeaders,
+} from './useGeneration/sandAiMagi25RequestAdapter';
 import { isSeedance26SoonModel } from '../utils/seedance26Soon';
 import {
     resolveSeedance26SoonApiKey,
@@ -413,6 +419,8 @@ export function useTaskRefresh({
                 pollUrl = kling40PollUrl(item.remoteTaskId);
             } else if (isSandAiMagi2Model(modelId)) {
                 pollUrl = sandAiMagi2PollUrl(item.remoteTaskId);
+            } else if (isSandAiMagi25Model(modelId)) {
+                pollUrl = sandAiMagi25PollUrl(item.remoteTaskId, effectiveBaseUrl);
             } else if (isSeedance26SoonModel(modelId)) {
                 pollUrl = seedance26SoonPollUrl(item.remoteTaskId);
             } else if (isGoogleOmniOfficialModel(modelId)) {
@@ -482,6 +490,19 @@ export function useTaskRefresh({
                 const soonKey = resolveSandAiMagi2ApiKey(effectiveApiKey);
                 headers.Authorization = `Bearer ${soonKey}`;
                 Object.assign(headers, sandAiMagi2RequestHeaders('sand-ai/magi-2', soonKey));
+            }
+            if (isSandAiMagi25Model(modelId)) {
+                const soonKey = resolveSandAiMagi25ApiKey(effectiveApiKey);
+                headers.Authorization = `Bearer ${soonKey}`;
+                Object.assign(
+                    headers,
+                    sandAiMagi25RequestHeaders(
+                        SAND_AI_MAGI25_API_MODEL,
+                        soonKey,
+                        undefined,
+                        item.apiConfig?.soonChannelGroup,
+                    ),
+                );
             }
             if (isSeedance26SoonModel(modelId)) {
                 const soonKey = resolveSeedance26SoonApiKey(effectiveApiKey);

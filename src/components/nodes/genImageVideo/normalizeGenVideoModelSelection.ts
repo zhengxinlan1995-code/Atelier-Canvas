@@ -2,6 +2,7 @@ import { getMetasoFixedDurationModel, METASO_HAPPYWAN_MODEL, getRatiosForModel, 
 import { isJimengCliVideoModel } from '../../../utils/jimengCliUrl';
 import { isMuseVideoModel, MUSE_VIDEO_VIP_DURATIONS } from '../../../utils/museVideo';
 import { isSandAiMagi2Model, sandAiMagi2Mode } from '../../../utils/sandAiMagi2Soon';
+import { isSandAiMagi25Model, sandAiMagi25Mode } from '../../../utils/sandAiMagi25Soon';
 import { isSeedance26SoonModel, normalizeSeedance26SoonNodeSettings } from '../../../utils/seedance26Soon';
 import { museVideoChannelGroup } from '../../../utils/soonVideoApi';
 import { normalizeSeedance20FalNodeSettings } from '../../../utils/seedance20Fal';
@@ -64,11 +65,11 @@ export function normalizeGenVideoModelSelection(newSettings: Record<string, unkn
         if (isWan30PrimeFalModel(modelId) && newSettings.enableThinking == null) {
             newSettings.enableThinking = false;
         }
-    } else if (isKling40VideoModel(modelId) || isMuseVideoModel(modelId) || isSandAiMagi2Model(modelId)) {
+    } else if (isKling40VideoModel(modelId) || isMuseVideoModel(modelId) || isSandAiMagi2Model(modelId) || isSandAiMagi25Model(modelId)) {
         const vip = isMuseVideoModel(modelId) && museVideoChannelGroup(newSettings) === 'vip';
         const nextRatios = getRatiosForModel(modelId);
         if (!newSettings.ratio || (!vip && !nextRatios.includes(String(newSettings.ratio)))) {
-            newSettings.ratio = isSandAiMagi2Model(modelId) ? 'Auto' : '16:9';
+            newSettings.ratio = (isSandAiMagi2Model(modelId) || isSandAiMagi25Model(modelId)) ? 'Auto' : '16:9';
         }
         const nextDurations = vip ? MUSE_VIDEO_VIP_DURATIONS : getDurationsForModel(modelId);
         if (!newSettings.duration || !nextDurations.includes(String(newSettings.duration))) {
@@ -82,6 +83,9 @@ export function normalizeGenVideoModelSelection(newSettings: Record<string, unkn
             if (newSettings.customVideoAudio == null) newSettings.customVideoAudio = true;
             newSettings.sandAiMagi2Mode = sandAiMagi2Mode(newSettings);
             newSettings.veoFramesMode = newSettings.sandAiMagi2Mode === 'frames';
+        } else if (isSandAiMagi25Model(modelId)) {
+            newSettings.sandAiMagi25Mode = sandAiMagi25Mode(newSettings);
+            newSettings.veoFramesMode = false;
         }
     } else if (isJimengCliVideoModel(modelId)) {
         const nextDurations = getDurationsForModel(modelId);

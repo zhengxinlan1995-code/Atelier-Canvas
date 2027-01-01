@@ -25,7 +25,317 @@ pub enum HttpMode {
     Http10,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OutboundProxyMode {
+    #[default]
+    System,
+    Custom,
+    Direct,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OutboundProxyConfig {
+    #[serde(default)]
+    pub mode: OutboundProxyMode,
+    #[serde(default)]
+    pub proxy_url: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum OutboundProxyDecision {
+    SystemDefault,
+    Proxy(String),
+    Direct,
+}
+
+#[derive(Clone, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OutboundProxyStatus {
+    pub mode: OutboundProxyMode,
+    pub proxy_url: String,
+    pub system_proxy_enabled: bool,
+    pub system_proxy_server: Option<String>,
+    pub env_proxy_url: Option<String>,
+    pub suggested_proxy_url: Option<String>,
+    pub effective_proxy_url: Option<String>,
+}
+
+#[derive(Clone, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GoogleProxyTestResult {
+    pub ok: bool,
+    pub status: String,
+    pub http_status: Option<u16>,
+    pub latency_ms: u64,
+    pub proxy_used: Option<String>,
+    pub message: String,
+}
+
 static MODE: std::sync::RwLock<HttpMode> = std::sync::RwLock::new(HttpMode::Auto);
+static OUTBOUND_PROXY: std::sync::RwLock<OutboundProxyConfig> = std::sync::RwLock::new(OutboundProxyConfig {
+    mode: OutboundProxyMode::System,
+    proxy_url: String::new(),
+});
+
+fn outbound_proxy_config_path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    use tauri::Manager;
+    app.path()
+        .app_config_dir()
+        .map(|p| p.join("outbound-proxy.json"))
+        .map_err(|e| e.to_string())
+}
+
+pub fn load_outbound_proxy_config(app: &tauri::AppHandle) {
+    let result = outbound_proxy_config_path(app).and_then(|path| match std::fs::read(path) {
+        Ok(bytes) => serde_json::from_slice::<OutboundProxyConfig>(&bytes).map_err(|e| e.to_string()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(OutboundProxyConfig::default()),
+        Err(e) => Err(e.to_string()),
+    });
+    match result {
+        Ok(cfg) => *OUTBOUND_PROXY.write().unwrap() = cfg,
+        Err(e) => log::warn!("无法读取出站代理配置，使用跟随系统代理: {e}"),
+    }
+}
+
+pub fn current_outbound_proxy_config() -> OutboundProxyConfig {
+    OUTBOUND_PROXY.read().unwrap().clone()
+}
+
+pub fn normalize_custom_proxy_url(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(String::new());
+    }
+    let candidate = if trimmed.contains("://") {
+        trimmed.to_string()
+    } else {
+        format!("http://{trimmed}")
+    };
+    let parsed = reqwest::Url::parse(&candidate)
+        .map_err(|_| format!("代理地址格式无效：{trimmed}（示例：http://127.0.0.1:7890）"))?;
+    let scheme = parsed.scheme().to_ascii_lowercase();
+    if scheme != "http" && scheme != "https" {
+        return Err(
+            "桌面端出站代理暂仅支持 HTTP/HTTPS 代理地址（Clash / V2RayN 混合端口请直接填写 http://127.0.0.1:端口号）"
+                .to_string(),
+        );
+    }
+    if parsed.host_str().is_none() {
+        return Err(format!("代理地址缺少主机名：{trimmed}"));
+    }
+    Ok(candidate)
+}
+
+pub fn is_loopback_target(url: &str) -> bool {
+    let Some(host) = url_host(url) else {
+        return false;
+    };
+    let clean = host.trim_matches(|c| c == '[' || c == ']');
+    clean == "localhost" || clean == "127.0.0.1" || clean == "::1" || clean.ends_with(".localhost")
+}
+
+pub fn resolve_outbound_proxy_decision(
+    cfg: &OutboundProxyConfig,
+    target_url: &str,
+) -> OutboundProxyDecision {
+    if is_loopback_target(target_url) {
+        return OutboundProxyDecision::Direct;
+    }
+    match cfg.mode {
+        OutboundProxyMode::Direct => OutboundProxyDecision::Direct,
+        OutboundProxyMode::Custom => {
+            let trimmed = cfg.proxy_url.trim();
+            if trimmed.is_empty() {
+                OutboundProxyDecision::SystemDefault
+            } else {
+                OutboundProxyDecision::Proxy(trimmed.to_string())
+            }
+        }
+        OutboundProxyMode::System => {
+            if let Some(env_proxy) = crate::read_env_https_proxy() {
+                return OutboundProxyDecision::Proxy(env_proxy);
+            }
+            if let Some(win_proxy) = crate::resolve_windows_system_proxy_url(target_url) {
+                return OutboundProxyDecision::Proxy(win_proxy);
+            }
+            OutboundProxyDecision::SystemDefault
+        }
+    }
+}
+
+pub fn apply_outbound_proxy(
+    builder: reqwest::ClientBuilder,
+    decision: &OutboundProxyDecision,
+) -> Result<reqwest::ClientBuilder, String> {
+    match decision {
+        OutboundProxyDecision::SystemDefault => Ok(builder),
+        OutboundProxyDecision::Direct => Ok(builder.no_proxy()),
+        OutboundProxyDecision::Proxy(url) => {
+            let proxy = reqwest::Proxy::all(url)
+                .map_err(|e| format!("代理地址无效 \"{url}\": {e}"))?;
+            Ok(builder.no_proxy().proxy(proxy))
+        }
+    }
+}
+
+fn build_outbound_proxy_status(cfg: &OutboundProxyConfig) -> OutboundProxyStatus {
+    let (system_proxy_enabled, system_proxy_server, _pac) = crate::read_windows_internet_proxy_settings();
+    let env_proxy_url = crate::read_env_https_proxy();
+    let suggested_proxy_url = system_proxy_server
+        .as_deref()
+        .and_then(|s| crate::pick_proxy_from_proxy_server_value_cross(s, "https://generativelanguage.googleapis.com"))
+        .or_else(|| env_proxy_url.clone());
+    let effective_proxy_url = match resolve_outbound_proxy_decision(
+        cfg,
+        "https://generativelanguage.googleapis.com/v1beta/models",
+    ) {
+        OutboundProxyDecision::Proxy(url) => Some(url),
+        OutboundProxyDecision::SystemDefault | OutboundProxyDecision::Direct => None,
+    };
+    OutboundProxyStatus {
+        mode: cfg.mode,
+        proxy_url: cfg.proxy_url.clone(),
+        system_proxy_enabled,
+        system_proxy_server,
+        env_proxy_url,
+        suggested_proxy_url,
+        effective_proxy_url,
+    }
+}
+
+#[tauri::command]
+pub fn get_outbound_proxy_config() -> OutboundProxyStatus {
+    let cfg = current_outbound_proxy_config();
+    build_outbound_proxy_status(&cfg)
+}
+
+#[tauri::command]
+pub fn set_outbound_proxy_config(
+    app: tauri::AppHandle,
+    mode: OutboundProxyMode,
+    proxy_url: String,
+) -> Result<OutboundProxyStatus, String> {
+    let normalized = normalize_custom_proxy_url(&proxy_url)?;
+    if mode == OutboundProxyMode::Custom && normalized.is_empty() {
+        return Err("请选择跟随系统代理，或填写有效的 HTTP 代理地址（如 http://127.0.0.1:7890）".to_string());
+    }
+    let next = OutboundProxyConfig {
+        mode,
+        proxy_url: normalized,
+    };
+    let bytes = serde_json::to_vec(&next).map_err(|e| e.to_string())?;
+    crate::write_atomic_bytes(&outbound_proxy_config_path(&app)?, &bytes)?;
+    *OUTBOUND_PROXY.write().unwrap() = next.clone();
+    log::info!(
+        "[http_clients] outbound proxy updated: mode={:?}, proxy_url={}",
+        next.mode,
+        if next.proxy_url.is_empty() { "(empty)" } else { &next.proxy_url }
+    );
+    Ok(build_outbound_proxy_status(&next))
+}
+
+#[tauri::command]
+pub async fn test_google_outbound_proxy(
+    mode: Option<OutboundProxyMode>,
+    proxy_url: Option<String>,
+    api_key: Option<String>,
+) -> Result<GoogleProxyTestResult, String> {
+    let mut cfg = current_outbound_proxy_config();
+    if let Some(m) = mode {
+        cfg.mode = m;
+    }
+    if let Some(raw) = proxy_url {
+        cfg.proxy_url = normalize_custom_proxy_url(&raw)?;
+    }
+    let probe_url = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1";
+    let decision = resolve_outbound_proxy_decision(&cfg, probe_url);
+    let proxy_used = match &decision {
+        OutboundProxyDecision::Proxy(u) => Some(u.clone()),
+        OutboundProxyDecision::SystemDefault => None,
+        OutboundProxyDecision::Direct => None,
+    };
+    let builder = apply_outbound_proxy(
+        reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(15))
+            .use_native_tls()
+            .http1_only(),
+        &decision,
+    )?;
+    let client = HttpClient::build(builder).map_err(|e| format!("无法初始化测试客户端：{e}"))?;
+    let started = std::time::Instant::now();
+    let mut req = client.get(probe_url).header("Accept", "application/json");
+    let has_key = api_key.as_deref().map(|s| !s.trim().is_empty()).unwrap_or(false);
+    if let Some(k) = api_key.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        req = req.header("x-goog-api-key", k);
+    }
+    match req.send().await {
+        Ok(resp) => {
+            let latency_ms = started.elapsed().as_millis() as u64;
+            let http_status = resp.status().as_u16();
+            let body = resp.text().await.unwrap_or_default();
+            if body.to_ascii_lowercase().contains("user location is not supported") {
+                return Ok(GoogleProxyTestResult {
+                    ok: false,
+                    status: "region_blocked".to_string(),
+                    http_status: Some(http_status),
+                    latency_ms,
+                    proxy_used,
+                    message: format!(
+                        "已连上 Google（{latency_ms}ms），但当前出口地区不受支持（最常见为香港节点），请将代理节点切到美国、日本、新加坡或台湾。"
+                    ),
+                });
+            }
+            if (200..300).contains(&http_status) {
+                return Ok(GoogleProxyTestResult {
+                    ok: true,
+                    status: "ok".to_string(),
+                    http_status: Some(http_status),
+                    latency_ms,
+                    proxy_used,
+                    message: format!("Google 官方 API 连通且地区可用（{latency_ms}ms）。"),
+                });
+            }
+            if !has_key && (http_status == 400 || http_status == 401 || http_status == 403) {
+                return Ok(GoogleProxyTestResult {
+                    ok: true,
+                    status: "ok".to_string(),
+                    http_status: Some(http_status),
+                    latency_ms,
+                    proxy_used,
+                    message: format!("代理地区可正常访问 Google 官方 API（{latency_ms}ms）。"),
+                });
+            }
+            Ok(GoogleProxyTestResult {
+                ok: false,
+                status: "auth_error".to_string(),
+                http_status: Some(http_status),
+                latency_ms,
+                proxy_used,
+                message: format!("网络与地区正常（{latency_ms}ms），但接口返回 HTTP {http_status}，请检查 Google API Key。"),
+            })
+        }
+        Err(err) => {
+            let latency_ms = started.elapsed().as_millis() as u64;
+            let detail = transport_error(&err);
+            let msg = if cfg.mode == OutboundProxyMode::Custom {
+                format!("无法通过代理 {} 连接 Google（{latency_ms}ms）：请确认代理软件已启动且端口正确。({detail})", cfg.proxy_url)
+            } else {
+                format!("无法连接 Google 官方 API（{latency_ms}ms）：请开启系统代理或在上方指定本机代理端口（如 http://127.0.0.1:7890）。")
+            };
+            Ok(GoogleProxyTestResult {
+                ok: false,
+                status: "proxy_error".to_string(),
+                http_status: None,
+                latency_ms,
+                proxy_used,
+                message: msg,
+            })
+        }
+    }
+}
 
 #[tauri::command]
 pub fn get_http_mode() -> HttpMode {

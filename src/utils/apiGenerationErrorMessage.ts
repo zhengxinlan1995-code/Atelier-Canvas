@@ -128,6 +128,9 @@ export function buildEmptyModelOutputMessage(hint?: EmptyModelOutputHint): strin
 export function localizeGenerationVendorErrorMessage(raw: string): string {
     const text = String(raw ?? '').trim();
     if (!text) return text;
+    if (/user location is not supported/i.test(text)) {
+        return 'Google 官方 API 不支持当前代理出口地区（最常见为香港节点或自动测速切到香港）。请将代理软件中 generativelanguage.googleapis.com / Google 节点固定切换到美国、日本、新加坡或台湾后重试。';
+    }
     const compact = text.replace(/\s+/g, '').toLowerCase();
     if (
         compact.includes('flaggedbyacontentchecker') ||

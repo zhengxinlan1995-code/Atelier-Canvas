@@ -22,6 +22,7 @@ import { getCustomModelConfig } from '../../../config/customModelTemplates';
 import { resolveCustomVideoControls } from '../../../config/customVideoControls';
 import { isMuseVideoModel, MUSE_VIDEO_VIP_MODES } from '../../../utils/museVideo';
 import { isSandAiMagi2Model, SAND_AI_MAGI2_MODES } from '../../../utils/sandAiMagi2Soon';
+import { isSandAiMagi25Model, SAND_AI_MAGI25_MODES } from '../../../utils/sandAiMagi25Soon';
 import { museVideoChannelGroup } from '../../../utils/soonVideoApi';
 
 type ModeChange = { settings: Record<string, unknown>; memoryUpdates: Partial<ModelSettings>[] };
@@ -37,6 +38,7 @@ function withFrameMemory(settings: Record<string, unknown>, memoryUpdates: Parti
 export function listVideoGenModeOptions(modelId: string, settings: Record<string, unknown> = {}): Array<{ value: string; label: string; badge?: string }> {
     if (isMuseVideoModel(modelId)) return museVideoChannelGroup(settings) === 'vip' ? MUSE_VIDEO_VIP_MODES : [];
     if (isSandAiMagi2Model(modelId)) return SAND_AI_MAGI2_MODES;
+    if (isSandAiMagi25Model(modelId)) return SAND_AI_MAGI25_MODES;
     if (isKling45Model(modelId)) return kling45Modes(modelId);
     if (isSeedance25ApiWorkflowModel(modelId)) return [
         ...(!isSeedance25FalModel(modelId) ? [{ value: 'frames', label: '首尾帧' }] : []),
@@ -80,6 +82,7 @@ export function prepareGenVideoModeChange(model: string, settings: Record<string
     if (isMuseVideoModel(model)) return { settings: { ...settings, museVideoMode: mode, veoFramesMode: mode === 'frames',
         ...(mode === 'extend' && Number.parseInt(String(settings.duration || '10')) <= 10 ? { duration: '20s' } : {}) }, memoryUpdates: [] };
     if (isSandAiMagi2Model(model)) return { settings: { ...settings, sandAiMagi2Mode: mode, veoFramesMode: mode === 'frames' }, memoryUpdates: [] };
+    if (isSandAiMagi25Model(model)) return { settings: { ...settings, sandAiMagi25Mode: mode, veoFramesMode: false }, memoryUpdates: [] };
     if (isSeedance25ApiWorkflowModel(model)) {
         return { settings: { ...settings, seedance25WorkflowMode: mode,
             veoFramesMode: mode === 'frames' && !isSeedance25FalModel(model) }, memoryUpdates: [] };

@@ -4,11 +4,17 @@
 
 ---
 
-## 2027-01-01 — Nano Banana 3 · Google 官方通道全面接入工具箱与原生透明底
+## 2027-01-01 — 出站代理管理、Sand AI MAGI-2.5 与 Nano Banana 3 · Google 工具箱适配
 
 ### 新增功能
 
-- **工具箱与角色拆件接入 `Nano Banana 3 · Google` 直连通道**
+- **桌面端动态出站代理配置与 Google 一键出口测试**
+  - 「设置 → 网络」新增**出站代理**配置卡片，支持**跟随系统代理**（自动动态跟随，无需重启）、**指定代理地址**（如 `http://127.0.0.1:7890`）与**直连**三种模式，实时生效。
+  - 新增 **Google 官方 API 代理连通性一键测试**（`test_google_outbound_proxy`），可直接验证代理出口与地区是否受 Google 官方接口支持。
+  - 底层由 Tauri Rust `http_clients.rs` / `builtin_proxy.rs` 统一管理客户端池与持久化配置。
+- **新增 Sand AI MAGI-2.5（Soon 渠道全能参考视频模型）**
+  - 接入 `sand-ai-magi-2.5`（`magi-2.5`），支持文生与全能参考（最多 50 张图片 / 10 段视频 / 10 段音频，4–30 秒整数时长，1080p 原生带声），同步打通画布节点、创作台、任务刷新与画布分享快照。
+- **工具箱与角色拆件接入 `Nano Banana 3 · Google` 原生透明底**
   - **角色拆件 / Live2D 精细拆层**与**图像提取**新增 `Nano Banana 3 · Google`（`nb3-google`）模式，直连 Google 官方 `gemini-nano-banana-3` 输出原生透明 PNG 分层，支持单层二次对话拆图与补图。
   - **智能扩图 / 橡皮工具**与**涂鸦精灵（SpriteHop）**全面加入 Google 官方图像模型并启用原生透明底与硬蒙版支持。
   - **对话 Agent 偏好与生图指令**支持为 Nano Banana 3（Google 官方 / Fal）配置透明底（`nb3Background: 'transparent'`），并兼容 `gptImageBackground: 'transparent'` 回退映射。
@@ -17,7 +23,7 @@
 
 - **官方图像模型路由隔离**：修复 Google / OpenAI / 阿里云官方图像模型在改图、扩图子流程中目录 ID 丢失或误落 Comfly Nano Banana 2 / 基础 Banana 适配器的问题；Google 官方扩图/改图自动使用 `x-goog-api-key`、跳过多余云图床中转并正确解析原生返回结果。
 - **直接超分自回退**：Nano Banana 3 官方「直接超分」未外接参考图时，自动回退使用当前节点已有生成图作为超分原图。
-- **地区受限友好提示**：当 Google 官方 API 返回 `User location is not supported` 时，给出明确的代理节点切换地区提示。
+- **地区受限友好提示与角色拆件优化**：当 Google 官方 API 返回 `User location is not supported` 时，给出明确的代理节点切换地区提示；同步优化角色拆件分析、电商分析与本地 Skill 请求重试策略。
 
 ---
 

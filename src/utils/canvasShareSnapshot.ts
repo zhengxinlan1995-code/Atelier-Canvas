@@ -194,6 +194,7 @@ const SAFE_DISPLAY_SETTINGS_STRING_KEYS = [
     'klingV26Resolution',
     'klingV3ShotType',
     'sandAiMagi2Mode',
+    'sandAiMagi25Mode',
     'museVideoMode',
     'promptExpansionMode',
 ] as const;

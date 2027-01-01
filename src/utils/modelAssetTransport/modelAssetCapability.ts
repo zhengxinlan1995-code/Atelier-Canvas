@@ -1064,6 +1064,22 @@ const CAPABILITIES: ModelAssetCapability[] = [
         migratedPhase3A: true,
     },
     {
+        modelId: 'sand-ai-magi-2.5',
+        label: 'MAGI-2.5',
+        inputType: 'url',
+        supportsMultipleImages: true,
+        supportsVideo: true,
+        requiresPublicUrl: true,
+        actualTransportNotes:
+            'Soon POST /v1/videos（model: magi-2.5，默认分组 default）：文生或全能参考（reference_image_urls≤50 / reference_videos≤10 / reference_audios≤10，不支持首尾帧）。1080p、4–30 整数秒、原生带声。本地素材经 resolveFalMediaUrl 转公网 HTTPS；轮询 GET /v1/videos/{request_id}。',
+        codeLocations: [
+            'hooks/useGeneration/useGeneration.ts (isSandAiMagi25Model)',
+            'utils/sandAiMagi25Soon.ts',
+            'hooks/useGeneration/sandAiMagi25RequestAdapter.ts',
+        ],
+        migratedPhase3A: true,
+    },
+    {
         modelId: 'jimeng-cli',
         label: '即梦 CLI',
         inputType: 'multipart',

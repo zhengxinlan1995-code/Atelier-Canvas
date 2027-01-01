@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiConfig } from '../../config/api.types';
 import { analyzeParts } from './characterPartsRuntime';
+import { DEFAULT_LIVE2D_OPTIONS, planLive2dBlueprint } from './characterLive2dSplit';
 import { postAgentChatRequest } from '../../utils/agentChatStream';
 import { repairBlob } from '../cutoutRepair/repairMedia';
 
@@ -104,5 +105,40 @@ describe('character part recognition output budget', () => {
         post.mockImplementationOnce(async () => { controller.abort(); return reply('', 'max_output_tokens'); });
         await expect(analyze(model, controller)).rejects.toMatchObject({ name: 'AbortError' });
         expect(post).toHaveBeenCalledTimes(1);
+    });
+
+    it('planLive2dBlueprint uses 16K budget and retries compactly with 32K when truncated', async () => {
+        const chat: ApiConfig = { ...model, id: 'custom-vision', modelName: 'gemini-3.5-flash', chatProtocol: 'chat' };
+        const completion = (content: string, finish_reason: string) =>
+            Response.json({ choices: [{ message: { content }, finish_reason }] });
+        const bpJson = JSON.stringify({
+            artStyle: '日系赛璐璐细黑线',
+            bgColorHex: '#FFFFFF',
+            landmarks: { midX: 500, headPivot: [500, 420], neckPivot: [500, 480], poseType: 'front' },
+            sheets: [{ id: 'hair_bangs', name: '前发', category: 'hair', zOrder: 80, splitLR: false, prompt: 'bangs only' }],
+        });
+        const tinyCanvas = {
+            width: 32,
+            height: 32,
+            getContext: () => ({
+                getImageData: () => ({ data: new Uint8ClampedArray(32 * 32 * 4) }),
+                drawImage: () => {},
+            }),
+        } as unknown as HTMLCanvasElement;
+        post
+            .mockResolvedValueOnce(completion('{"artStyle":"截断了', 'length'))
+            .mockResolvedValueOnce(completion(bpJson, 'stop'));
+        const bp = await planLive2dBlueprint({
+            source: tinyCanvas,
+            instruction: '',
+            options: { ...DEFAULT_LIVE2D_OPTIONS },
+            chat,
+            chatGroup: 'auto',
+            signal: new AbortController().signal,
+        });
+        expect(bp.artStyle).toBe('日系赛璐璐细黑线');
+        expect(post).toHaveBeenCalledTimes(2);
+        expect(post.mock.calls[0][0].maxTokens).toBe(16000);
+        expect(post.mock.calls[1][0].maxTokens).toBe(32000);
     });
 });

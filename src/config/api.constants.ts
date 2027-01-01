@@ -70,6 +70,17 @@ import {
 } from '../utils/sandAiMagi2Soon';
 export { isSandAiMagi2Model };
 import {
+    isSandAiMagi25Model,
+    SAND_AI_MAGI25_API_MODEL,
+    SAND_AI_MAGI25_BASE_URL,
+    SAND_AI_MAGI25_DEFAULT_DURATION,
+    SAND_AI_MAGI25_DURATIONS,
+    SAND_AI_MAGI25_MODEL_ID,
+    SAND_AI_MAGI25_RATIOS,
+    SAND_AI_MAGI25_RESOLUTIONS,
+} from '../utils/sandAiMagi25Soon';
+export { isSandAiMagi25Model };
+import {
     isSeedance26FlashSoonModel,
     isSeedance26SoonModel,
     seedance26SoonResolutions,
@@ -3586,6 +3597,18 @@ export const DEFAULT_API_CONFIGS: ApiConfig[] = [
         durations: [...SAND_AI_MAGI2_DURATIONS],
         resolutions: [...SAND_AI_MAGI2_RESOLUTIONS],
     },
+    // Sand AI MAGI-2.5：Soon POST /v1/videos（model: magi-2.5），仅文生/全能参考，不支持首尾帧，地址固定 Soon
+    {
+        id: SAND_AI_MAGI25_MODEL_ID,
+        provider: 'MAGI-2.5',
+        modelName: SAND_AI_MAGI25_API_MODEL,
+        type: 'Video',
+        key: '',
+        url: SAND_AI_MAGI25_BASE_URL,
+        followGlobalBaseUrl: false,
+        durations: [...SAND_AI_MAGI25_DURATIONS],
+        resolutions: [...SAND_AI_MAGI25_RESOLUTIONS],
+    },
     // Seedance 2.6 / 2.6 Flash：Soon /seedance/v3/contents/generations/tasks，地址固定 Soon，不跟 Comfly 走
     {
         id: SEEDANCE_26_SOON_MODEL_ID,
@@ -4269,6 +4292,7 @@ export function getRatiosForModel(modelId: string | undefined): string[] {
     if (isKling40VideoModel(modelId)) return [...KLING_40_RATIOS];
     if (isMuseVideoModel(modelId)) return [...MUSE_VIDEO_RATIOS];
     if (isSandAiMagi2Model(modelId)) return [...SAND_AI_MAGI2_RATIOS];
+    if (isSandAiMagi25Model(modelId)) return [...SAND_AI_MAGI25_RATIOS];
     if (isSeedance26SoonModel(modelId)) return [...SEEDANCE_26_SOON_RATIOS];
     // Veo / Omni Official（Comfly / Fal / Google Official）：上游仅稳支持 16:9 / 9:16
     if (isVeoVideoUiModel(modelId) || isGeminiVeoOfficialModel(modelId) || isGoogleOmniOfficialModel(modelId)) {
@@ -4626,6 +4650,7 @@ export function getResolutionsForModel(
     if (isKling40VideoModel(modelId)) return [...KLING_40_RESOLUTIONS];
     if (isMuseVideoModel(modelId)) return [...MUSE_VIDEO_RESOLUTIONS];
     if (isSandAiMagi2Model(modelId)) return [...SAND_AI_MAGI2_RESOLUTIONS];
+    if (isSandAiMagi25Model(modelId)) return [...SAND_AI_MAGI25_RESOLUTIONS];
     if (isSeedance26SoonModel(modelId)) return [...seedance26SoonResolutions(modelId)];
     const jimengRes = getJimengCliResolutionsForModel(modelId);
     if (jimengRes) return jimengRes;
@@ -5115,6 +5140,7 @@ export function getDurationsForModel(
     if (isKling40VideoModel(modelId)) return [...KLING_40_DURATIONS];
     if (isMuseVideoModel(modelId)) return [...MUSE_VIDEO_DURATIONS];
     if (isSandAiMagi2Model(modelId)) return [...SAND_AI_MAGI2_DURATIONS];
+    if (isSandAiMagi25Model(modelId)) return [...SAND_AI_MAGI25_DURATIONS];
     if (isSeedance26SoonModel(modelId)) return [...SEEDANCE_26_SOON_DURATIONS];
     
     // 可灵 O1 模型支持 3-10 秒
@@ -5261,6 +5287,7 @@ export function getDefaultDurationForModel(modelId: string | undefined): string 
     if (isOpenRouterVideoModel(modelId)) return getOpenRouterVideoDefaultDuration(modelId);
     if (isKling40VideoModel(modelId)) return KLING_40_DEFAULT_DURATION;
     if (isSandAiMagi2Model(modelId)) return SAND_AI_MAGI2_DEFAULT_DURATION;
+    if (isSandAiMagi25Model(modelId)) return SAND_AI_MAGI25_DEFAULT_DURATION;
     if (isSeedance26SoonModel(modelId)) return SEEDANCE_26_SOON_DEFAULT_DURATION;
     // 新增长档位后仍保持与历史版本一致的默认时长（不随下拉第一项改变）
     if (modelId === 'sora-2') return '5s';

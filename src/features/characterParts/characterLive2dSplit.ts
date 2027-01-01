@@ -20,11 +20,12 @@ import { getOpenAiOfficialEfforts } from '../../config/openAiOfficialModels';
 import type { EditImageRunner } from '../../app/generation/editImage/editImageExecution';
 import { generateInFlow } from '../../app/workspaceBrowser/flowWebGeneration';
 import { getBlobFromUrl } from '../../hooks/useGeneration/helpers';
-import { isNanoBanana3OfficialModel } from '../../config/googleOfficialModels';
+import { getGoogleOfficialChatEfforts, isNanoBanana3OfficialModel } from '../../config/googleOfficialModels';
+import { DEFAULT_CHAT_MAX_TOKENS, supportsReasoningEffortForModel } from '../../utils/reasoningEffort';
 import { isGptImage2ApiModel } from '../../utils/gptImage2OfficialSize';
 import { isNanoBanana3FalModel } from '../../utils/nanoBanana3Fal';
 import { transparentizeLayer } from '../../services/oneClickLayerSplitRuntime';
-import { requestCommerceVision } from '../commerce/commerceAnalysis';
+import { requestCommerceVision, VisionOutputLimitError } from '../commerce/commerceAnalysis';
 import { loadRepairImage, repairBlob, repairCanvas } from '../cutoutRepair/repairMedia';
 import { detectCanvasAlpha } from '../imageExtract/imageExtractEngine';
 import type { Bounds, CharacterPart, Point } from './characterParts';
@@ -666,14 +667,35 @@ export async function planLive2dBlueprint(input: {
     const workCanvas = buildWorkCanvas(input.source, workCrop);
     const config = { ...input.chat, url: apiConfigManager.getResolvedModelBaseUrl(input.chat.id) };
     const officialGpt = getOpenAiOfficialEfforts(input.chat.id).length > 0;
+    const officialGoogle = getGoogleOfficialChatEfforts(input.chat.id, input.chat.modelName).length > 0;
+    const supportsEffort = supportsReasoningEffortForModel(input.chat.id, input.chat.modelName);
     const refUrl = await partReference(workCanvas, workCrop.isCropped ? undefined : input.blob);
-    const prompt = buildLive2dBlueprintPrompt(input.instruction, input.options);
-    const text = await requestCommerceVision(prompt, [refUrl], config, input.chatGroup, input.signal, {
-        maxTokens: Math.min(input.chat.chatCapabilities?.maxOutputTokens || Infinity, 4096),
-        ...(officialGpt ? { reasoningEffort: 'low', jsonOutput: true, imageDetail: 'high' } : {}),
-    });
-    input.signal.throwIfAborted();
-    return parseLive2dBlueprint(text, input.options, workCrop);
+    const basePrompt = buildLive2dBlueprintPrompt(input.instruction, input.options);
+    const compactSuffix = '\n\n【精简输出要求】每个 sheet 的 prompt 严格控制在 1 句简短英文（不超过 25 词），artStyle 不超过 60 字，确保整段 JSON 一次性完整输出不被截断。';
+    for (const compact of [false, true]) {
+        input.signal.throwIfAborted();
+        const maxTokens = Math.min(
+            input.chat.chatCapabilities?.maxOutputTokens || Infinity,
+            DEFAULT_CHAT_MAX_TOKENS * (compact ? 2 : 1),
+        );
+        const prompt = compact ? `${basePrompt}${compactSuffix}` : basePrompt;
+        try {
+            const text = await requestCommerceVision(prompt, [refUrl], config, input.chatGroup, input.signal, {
+                maxTokens,
+                ...(officialGpt ? { reasoningEffort: 'low', jsonOutput: true, imageDetail: 'high' } : {}),
+                ...(!officialGpt && officialGoogle ? { reasoningEffort: 'low', jsonOutput: true } : {}),
+                ...(!officialGpt && !officialGoogle && compact && supportsEffort ? { reasoningEffort: 'low' } : {}),
+            });
+            input.signal.throwIfAborted();
+            return parseLive2dBlueprint(text, input.options, workCrop);
+        } catch (error) {
+            if (!(error instanceof VisionOutputLimitError)) throw error;
+            if (compact) {
+                throw new Error('角色蓝图规划超出当前看图模型的输出长度上限，请切换支持更长输出的模型（如 Gemini / GPT / Claude）或在拆件要求中精简部件后重试。');
+            }
+        }
+    }
+    throw new Error('Live2D 精细拆件规划失败，请重试。');
 }
 
 /**

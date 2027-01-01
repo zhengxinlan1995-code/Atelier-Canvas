@@ -8,6 +8,12 @@ import {
     clampSandAiMagi2Duration,
     SAND_AI_MAGI2_DURATION_PRESETS,
 } from './sandAiMagi2Soon';
+import {
+    isSandAiMagi25Model,
+    sandAiMagi25Mode,
+    clampSandAiMagi25Duration,
+    SAND_AI_MAGI25_DURATION_PRESETS,
+} from './sandAiMagi25Soon';
 import { museVideoChannelGroup } from './soonVideoApi';
 import { isSeedance20ArkOfficialModel } from '../config/api.constants';
 /**
@@ -312,6 +318,21 @@ export function resolveVideoToolbarParamOptions(
             selectedDuration: `${duration}s`, customDurationSeconds: { min: 4, max: 30 },
             resolutionOptions: ['1080p'], selectedResolution: '1080p', resolutionField: 'resolution',
             showAudio: true, audioEnabled: settings.customVideoAudio !== false, audioField: 'customVideoAudio',
+        };
+    }
+    if (isSandAiMagi25Model(modelId)) {
+        const mode = sandAiMagi25Mode(settings);
+        const duration = clampSandAiMagi25Duration(settings.duration as string | number | undefined);
+        return {
+            customMode: mode, showGenMode: true, modeLabels: null, framesMode: false,
+            grok15WorkflowMode: null, grok15ModeOptions: [], modeLayout: 'pills',
+            showRatioSection: true, showResolutionSection: true, showDurationSection: true,
+            ratioHint: mode === 'reference' ? '最多 50 图、10 视频、10 音频（不支持首尾帧）' : undefined,
+            durationHint: '4–30 整数秒 · 1080p · 原生带声',
+            voiceOptions: [], selectedVoices: [], durationOptions: [...SAND_AI_MAGI25_DURATION_PRESETS],
+            selectedDuration: `${duration}s`, customDurationSeconds: { min: 4, max: 30 },
+            resolutionOptions: ['1080p'], selectedResolution: '1080p', resolutionField: 'resolution',
+            showAudio: false, audioEnabled: true, audioField: null,
         };
     }
     const kling = getKlingOfficialModel(modelId);
@@ -714,6 +735,7 @@ export function resolveVideoToolbarParamOptions(
         isKling40VideoModel(modelId) ||
         isMuseVideoModel(modelId) ||
         isSandAiMagi2Model(modelId) ||
+        isSandAiMagi25Model(modelId) ||
         isSeedance26SoonModel(modelId) ||
         isOpenRouterVideoModel(modelId) ||
         getRunwareConfig(modelId)?.type === 'Video' ||

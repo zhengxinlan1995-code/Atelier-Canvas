@@ -4,7 +4,7 @@ import type { EditImageRunner } from '../../app/generation/editImage/editImageEx
 import { encodeLayeredPsd } from '../../app/studioShell/toolboxPsd';
 import { getResolutionsForModel } from '../../config/api.constants';
 import { resolveModelTemplateId } from '../../config/customModelTemplates';
-import { isNanoBanana3OfficialModel } from '../../config/googleOfficialModels';
+import { getGoogleOfficialChatEfforts, isNanoBanana3OfficialModel } from '../../config/googleOfficialModels';
 import { getOpenAiOfficialEfforts } from '../../config/openAiOfficialModels';
 import { isGptImage2ApiModel } from '../../utils/gptImage2OfficialSize';
 import { isNanoBanana3FalModel } from '../../utils/nanoBanana3Fal';
@@ -242,6 +242,7 @@ ${spineRule}
 
     const config = { ...chat, url: apiConfigManager.getResolvedModelBaseUrl(chat.id) };
     const officialGpt = getOpenAiOfficialEfforts(chat.id).length > 0;
+    const officialGoogle = getGoogleOfficialChatEfforts(chat.id, chat.modelName).length > 0;
     const text = await requestCommerceVision(
         prompt,
         [cleanLocal.canvas.toDataURL('image/png'), markedLocal.canvas.toDataURL('image/png')],
@@ -249,8 +250,9 @@ ${spineRule}
         group,
         signal,
         {
-            maxTokens: Math.min(chat.chatCapabilities?.maxOutputTokens || Infinity, 4096),
+            maxTokens: Math.min(chat.chatCapabilities?.maxOutputTokens || Infinity, DEFAULT_CHAT_MAX_TOKENS),
             ...(officialGpt ? { reasoningEffort: 'low', jsonOutput: true, imageDetail: 'high' } : {}),
+            ...(!officialGpt && officialGoogle ? { reasoningEffort: 'low', jsonOutput: true } : {}),
         },
     );
     signal.throwIfAborted();
@@ -342,10 +344,12 @@ ${listText}
 
     const config = { ...chat, url: apiConfigManager.getResolvedModelBaseUrl(chat.id) };
     const officialGpt = getOpenAiOfficialEfforts(chat.id).length > 0;
+    const officialGoogle = getGoogleOfficialChatEfforts(chat.id, chat.modelName).length > 0;
     const refUrl = await partReference(source, originalBlob);
     const text = await requestCommerceVision(prompt, [refUrl], config, group, signal, {
-        maxTokens: Math.min(chat.chatCapabilities?.maxOutputTokens || Infinity, 4096),
+        maxTokens: Math.min(chat.chatCapabilities?.maxOutputTokens || Infinity, DEFAULT_CHAT_MAX_TOKENS),
         ...(officialGpt ? { reasoningEffort: 'low', jsonOutput: true, imageDetail: 'high' } : {}),
+        ...(!officialGpt && officialGoogle ? { reasoningEffort: 'low', jsonOutput: true } : {}),
     });
     signal.throwIfAborted();
     try {

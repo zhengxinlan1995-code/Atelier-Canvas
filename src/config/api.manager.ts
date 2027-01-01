@@ -42,6 +42,7 @@ import { isThirdPartyGatewayApiConfig } from '../utils/platformGroupTokens';
 import { isKling40VideoModel } from '../utils/kling40Model';
 import { isMuseVideoModel } from '../utils/museVideo';
 import { isSandAiMagi2Model } from '../utils/sandAiMagi2Soon';
+import { isSandAiMagi25Model } from '../utils/sandAiMagi25Soon';
 import { isSeedance26SoonModel } from '../utils/seedance26Soon';
 import { isGeminiOmniFlashSoonModel } from '../utils/geminiOmniFlashSoon';
 import { isSeedreamSoonModel } from '../utils/seedreamSoonIds';
@@ -995,7 +996,7 @@ export class ApiConfigManager {
     }
 
     private followsEndpointConnection(config: ApiConfig): boolean {
-        if (isKling40VideoModel(config.id) || isMuseVideoModel(config.id) || isSandAiMagi2Model(config.id) || isSeedance26SoonModel(config.id) || isGeminiOmniFlashSoonModel(config.id) || isSeedreamSoonModel(config.id) || isGeminiNanoBanana3SoonModel(config.id)) return false;
+        if (isKling40VideoModel(config.id) || isMuseVideoModel(config.id) || isSandAiMagi2Model(config.id) || isSandAiMagi25Model(config.id) || isSeedance26SoonModel(config.id) || isGeminiOmniFlashSoonModel(config.id) || isSeedreamSoonModel(config.id) || isGeminiNanoBanana3SoonModel(config.id)) return false;
         if (config.isCustom && config.followGlobalBaseUrl === false) return false;
         if (this.getIndependentDefaultBaseUrl(config.id) || this.isIndependentGatewayUrl(config.url)) return false;
         return isThirdPartyGatewayApiConfig(config, this.globalBaseUrl) || this.shouldFollowGlobalBaseUrl(config);

@@ -54,6 +54,7 @@ const KNOWN_MULTI_WORD_FAMILIES: readonly RegExp[] = [
     /^(Hailuo)\b/i,
     /^(PixVerse)\b/i,
     /^(Grok)\b/i,
+    /^(MAGI)\b/i,
     /^(Fibo)\b/i,
     /^(Doubao|豆包)\b/i,
     /^(即梦)\b/,
